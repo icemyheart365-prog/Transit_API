@@ -1,285 +1,152 @@
 #!/usr/bin/env python3
-"""Winnipeg Transit 公交查询工具（Open Data Web Service API v4）。"""
+"""Winnipeg Transit 公交查询工具 —— 命令行入口（``transit.py <命令> ...``）。
+
+数据获取和解析都在 transitcore 里，这个文件只负责：解析命令行参数、调用
+transitcore、把结果渲染成中文的 rich 表格。想要菜单式交互，用 transit_shell.py。
+"""
 
 import argparse
-import json
 import re
 import sys
-from datetime import datetime
-from pathlib import Path
 from urllib.parse import quote
 
-import requests
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-BASE_URL = "https://api.winnipegtransit.com/v4/"
-CONFIG_PATH = Path(__file__).resolve().parent / "config.json"
-COORDS = re.compile(r"(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)")
-LOCATION_PATHS = {
-    "address": "addresses",
-    "intersection": "intersections",
-    "monument": "monuments",
-}
+import transitcore as core
+from render_common import badge, stops_table
+from transitcore import TransitClient, TransitError, load_api_key
 
 # 数据来自外部，关闭 markup，避免名称里的方括号被当成样式
 console = Console(markup=False, highlight=False)
 
 
-class TransitError(Exception):
-    """可以直接展示给用户的错误，消息中不得包含 API key。"""
-
-
-def load_api_key(path=CONFIG_PATH):
-    try:
-        key = json.loads(path.read_text(encoding="utf-8"))["api_key"]
-    except FileNotFoundError:
-        raise TransitError(f"找不到配置文件 {path}") from None
-    except (ValueError, KeyError, TypeError):
-        # 不附带原始异常：JSONDecodeError 会携带文件全文
-        raise TransitError(f'{path} 格式错误，应为 {{"api_key": "..."}}') from None
-    if not isinstance(key, str) or not key.strip():
-        raise TransitError(f"{path} 中的 api_key 为空或不是字符串")
-    return key.strip()
-
-
-class TransitClient:
-    def __init__(self, api_key):
-        self._api_key = api_key
-        self._session = requests.Session()
-
-    def get(self, path, **params):
-        params = {k: v for k, v in params.items() if v is not None}
-        params["api-key"] = self._api_key
-        # key 位于 URL 中，requests 的异常消息会带上完整 URL，因此一律用
-        # from None 换成自己的消息；同时禁止重定向，避免 key 被带往别处
-        try:
-            resp = self._session.get(
-                BASE_URL + path, params=params, timeout=20, allow_redirects=False
-            )
-        except requests.Timeout:
-            raise TransitError("请求超时，请稍后重试") from None
-        except requests.RequestException as e:
-            raise TransitError(f"网络请求失败（{type(e).__name__}）") from None
-
-        if resp.status_code == 404:
-            raise TransitError("未找到：请检查站点号、线路号或地点")
-        if resp.status_code in (401, 403):
-            raise TransitError("API 拒绝访问：请检查 api_key 是否有效，或是否超出每分钟 100 次的限制")
-        if resp.status_code != 200:
-            detail = resp.text.replace(self._api_key, "***").strip()[:200]
-            raise TransitError(f"API 返回 HTTP {resp.status_code}：{detail}")
-        try:
-            return resp.json()
-        except ValueError:
-            raise TransitError("API 返回了无法解析的内容") from None
-
-
-# ---------- 辅助函数 ----------
-
-
-def is_true(value):
-    """API 的布尔值是字符串 "true"/"false"。"""
-    return str(value).lower() == "true"
-
-
-def parse_time(value):
-    return datetime.fromisoformat(value) if value else None
-
-
-def clock(value):
-    dt = parse_time(value)
-    return dt.strftime("%H:%M") if dt else "-"
+# ---------- argparse 的类型校验（把 core 的 ValueError 转成 ArgumentTypeError）----------
 
 
 def time_arg(value):
-    """接受 HH:MM[:SS] 或 YYYY-MM-DDTHH:MM[:SS]，转成 API 需要的格式。"""
-    for fmt, out in (
-        ("%H:%M", "%H:%M:%S"),
-        ("%H:%M:%S", "%H:%M:%S"),
-        ("%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S"),
-        ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M:%S"),
-    ):
-        try:
-            return datetime.strptime(value, fmt).strftime(out)
-        except ValueError:
-            pass
-    raise argparse.ArgumentTypeError(f"无效时间 {value!r}，应为 HH:MM 或 YYYY-MM-DDTHH:MM")
+    try:
+        return core.parse_time_input(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
 
 
 def clock_arg(value):
     try:
-        return datetime.strptime(value, "%H:%M").strftime("%H:%M")
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"无效时间 {value!r}，应为 HH:MM") from None
+        return core.parse_clock_input(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
 
 
 def date_arg(value):
     try:
-        return datetime.strptime(value, "%Y-%m-%d").strftime("%Y-%m-%d")
-    except ValueError:
-        raise argparse.ArgumentTypeError(f"无效日期 {value!r}，应为 YYYY-MM-DD") from None
+        return core.parse_date_input(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
 
 
 def positive_int(value):
-    if not value.isdecimal() or int(value) == 0:
-        raise argparse.ArgumentTypeError(f"{value!r} 不是正整数")
-    return int(value)
+    try:
+        return core.parse_positive_int(value)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
 
 
-def parse_coords(text):
-    m = COORDS.fullmatch(text.strip())
-    if not m:
-        return None
-    lat, lon = float(m[1]), float(m[2])
-    return (lat, lon) if abs(lat) <= 90 and abs(lon) <= 180 else None
-
-
-def badge(route):
-    style = route.get("badge-style") or {}
-    fg, bg = style.get("color"), style.get("background-color")
-    colors = f"bold {fg} on {bg}" if fg and bg else "bold"
-    return Text(f" {route.get('number', '?')} ", style=colors)
-
-
-def location_name(loc):
-    street = (loc.get("street") or {}).get("name", "")
-    if loc.get("type") == "intersection":
-        return f"{street} @ {(loc.get('cross-street') or {}).get('name', '')}"
-    if loc.get("type") == "monument":
-        return loc.get("name", "")
-    return f"{loc.get('street-number', '')} {street}".strip()
-
-
-def search_location(client, text):
-    """按名称搜索地点，取第一个结果，并告诉用户选了哪个。"""
-    results = client.get(f"locations:{quote(text, safe='')}.json").get("locations", [])
-    results = [r for r in results if r.get("type") in LOCATION_PATHS]
-    if not results:
-        raise TransitError(f"找不到地点：{text}")
-    console.print(f"“{text}” → {location_name(results[0])}", style="dim")
-    others = list(dict.fromkeys(location_name(r) for r in results[1:]))[:4]
-    if others:
-        console.print(f"  其他匹配：{'；'.join(others)}", style="dim")
-    return results[0]
-
-
-def resolve_endpoint(client, text):
-    """把站点号、"纬度,经度" 或地名转成行程规划接口的地点编码。"""
-    text = text.strip()
-    if re.fullmatch(r"\d{5}", text):
-        return f"stops/{text}"
-    if coords := parse_coords(text):
-        return f"geo/{coords[0]},{coords[1]}"
-    loc = search_location(client, text)
-    return f"{LOCATION_PATHS[loc['type']]}/{loc['key']}"
-
-
-def collect_departures(schedule):
-    """把按线路分组的时刻表合并成一个按时间排序的列表。"""
-    rows = []
-    for rs in schedule.get("route-schedules", []):
-        for ss in rs.get("scheduled-stops", []):
-            times = ss.get("times") or {}
-            # 终点站只有 arrival，始发站可能只有 departure
-            t = times.get("departure") or times.get("arrival") or {}
-            scheduled = parse_time(t.get("scheduled"))
-            estimated = parse_time(t.get("estimated"))
-            if not (scheduled or estimated):
-                continue
-            rows.append({
-                "route": rs["route"],
-                "to": (ss.get("variant") or {}).get("name", ""),
-                "scheduled": scheduled,
-                "estimated": estimated,
-                "when": estimated or scheduled,
-                "cancelled": is_true(ss.get("cancelled")),
-                "bus": ss.get("bus") or {},
-            })
-    return sorted(rows, key=lambda r: r["when"])
+# ---------- 渲染（中文，固定文案，和改造前的输出保持一致）----------
 
 
 def status_text(row):
-    if row["cancelled"]:
+    kind = core.status_kind(row)
+    name = kind[0]
+    if name == "cancelled":
         return Text("已取消", style="bold red")
-    # 没有分配车辆的班次（如非当天），其“预计”时间只是照抄时刻表
-    if not (row["scheduled"] and row["estimated"] and row["bus"]):
+    if name == "scheduled":
         return Text("按时刻表", style="dim")
-    minutes = round((row["estimated"] - row["scheduled"]).total_seconds() / 60)
-    if minutes > 0:
-        return Text(f"晚 {minutes} 分", style="yellow")
-    if minutes < 0:
-        return Text(f"早 {-minutes} 分", style="cyan")
+    if name == "late":
+        return Text(f"晚 {kind[1]} 分", style="yellow")
+    if name == "early":
+        return Text(f"早 {kind[1]} 分", style="cyan")
     return Text("准点", style="green")
 
 
 def wait_text(when, now):
-    minutes = int((when - now).total_seconds() // 60)
-    if minutes < 0:
+    kind = core.wait_kind(when, now)
+    name = kind[0]
+    if name == "overdue":
         return "已过"
-    if minutes == 0:
+    if name == "arriving":
         return "即将到站"
-    return f"{minutes} 分钟" if minutes < 60 else f"{minutes // 60} 时 {minutes % 60} 分"
+    if name == "minutes":
+        return f"{kind[1]} 分钟"
+    return f"{kind[1]} 时 {kind[2]} 分"
+
+
+def time_warning(times, day, depart, arrive):
+    kind = core.plan_time_warning(times, day, depart, arrive)
+    if kind is None:
+        return None
+    name, value = kind
+    return f"需要在 {value} 之前出发" if name == "early_departure" else f"晚于 {value} 到达"
+
+
+def print_location_note(query, note):
+    if not note:
+        return
+    name, others = note
+    console.print(f"“{query}” → {name}", style="dim")
+    if others:
+        console.print(f"  其他匹配：{'；'.join(others)}", style="dim")
 
 
 def print_stops(stops):
     if not stops:
         console.print("没有找到站点。")
         return
-    with_distance = any(s.get("distances") for s in stops)
-    table = Table()
-    table.add_column("站点号", style="bold cyan")
-    table.add_column("名称")
-    if with_distance:
-        table.add_column("距离", justify="right")
-    for s in stops:
-        row = [str(s["number"]), s["name"]]
-        if with_distance:
-            d = (s.get("distances") or {}).get("direct")
-            row.append(f"{float(d):.0f} 米" if d is not None else "-")
-        table.add_row(*row)
-    console.print(table)
+    headers = {"number": "站点号", "name": "名称", "distance": "距离"}
+    console.print(stops_table(headers, stops, lambda d: f"{float(d):.0f} 米"))
+
+
+def plan_lines(segments):
+    for seg in core.plan_segments(segments):
+        line = Text(f"  {seg['start']:%H:%M}–{seg['end']:%H:%M}  ")
+        stop = seg["to_stop"]
+        where = f"{stop['name']}（{stop['key']}）" if stop else "目的地"
+        if seg["type"] == "ride":
+            line.append("乘坐 ").append_text(badge(seg["route"]))
+            line.append(f" 开往 {seg['variant_name'] or '?'}")
+            alight = seg.get("alight_stop")
+            if alight:
+                line.append(f"，在 {alight['name']}（{alight['key']}）下车")
+        elif seg["type"] == "transfer":
+            line.append("原地换乘" if seg["same_stop"] else f"换乘：步行至 {where}")
+        else:
+            line.append(f"步行至 {where}")
+        yield line
 
 
 # ---------- 子命令 ----------
 
 
 def cmd_stops(client, args):
-    text = " ".join(args.query)
-    if re.fullmatch(r"\d{5}", text):
-        print_stops([client.get(f"stops/{text}.json")["stop"]])
-    else:
-        print_stops(client.get(f"stops:{quote(text, safe='')}.json").get("stops", []))
+    print_stops(core.search_stops(client, " ".join(args.query)))
 
 
 def cmd_near(client, args):
     text = " ".join(args.place)
-    coords = parse_coords(text)
-    if not coords:
-        geo = search_location(client, text)["centre"]["geographic"]
-        coords = float(geo["latitude"]), float(geo["longitude"])
-    stops = client.get(
-        "stops.json", lat=coords[0], lon=coords[1], distance=args.distance
-    ).get("stops", [])
-    stops.sort(key=lambda s: float((s.get("distances") or {}).get("direct", 0)))
-    print_stops(stops)
+    coords, note = core.resolve_point(client, text)
+    print_location_note(text, note)
+    print_stops(core.stops_near(client, coords[0], coords[1], args.distance))
 
 
 def cmd_next(client, args):
-    data = client.get(
-        f"stops/{args.stop}/schedule.json",
-        route=args.route.upper() if args.route else None,
-        start=args.start,
-        end=args.end,
+    stop_info, now, rows = core.next_departures(
+        client, args.stop, route=args.route, start=args.start, end=args.end
     )
-    schedule = data["stop-schedule"]
-    now = parse_time(data["query-time"])  # 用服务器时间，不受本机时区影响
     console.print(
-        f"{schedule['stop']['name']}（{schedule['stop']['number']}）  查询时间 {now:%Y-%m-%d %H:%M}",
+        f"{stop_info['name']}（{stop_info['number']}）  查询时间 {now:%Y-%m-%d %H:%M}",
         style="bold",
     )
-    rows = collect_departures(schedule)
     if not rows:
         console.print("该时段没有班次。")
         return
@@ -288,7 +155,7 @@ def cmd_next(client, args):
         table.add_column(name)
     for r in rows[: args.limit]:
         bus = r["bus"]
-        extras = [n for k, n in (("bike-rack", "自行车架"), ("wifi", "WiFi")) if is_true(bus.get(k))]
+        extras = [n for k, n in (("bike-rack", "自行车架"), ("wifi", "WiFi")) if core.is_true(bus.get(k))]
         table.add_row(
             badge(r["route"]),
             r["to"],
@@ -304,7 +171,7 @@ def cmd_next(client, args):
 
 
 def cmd_routes(client, args):
-    routes = client.get("routes.json", stop=args.stop).get("routes", [])
+    routes = core.routes_at(client, stop=args.stop)
     if not routes:
         console.print("没有找到线路。")
         return
@@ -317,39 +184,27 @@ def cmd_routes(client, args):
 
 
 def cmd_route(client, args):
-    number = quote(args.number.upper(), safe="")
-    route = client.get(f"routes/{number}.json")["route"]
+    route = core.route_detail(client, args.number)
     console.print(badge(route), str(route.get("name", "")))
-    for v in route.get("variants", []):
-        key = quote(str(v["key"]), safe="")
-        variant = client.get(f"variants/{key}.json")["variant"]
+    for variant, stops in core.route_variants(client, route, with_stops=args.stops):
         console.print(f"\n开往 {variant['name']}（{variant['key']}）", style="bold")
         if args.stops:
-            print_stops(client.get("stops.json", variant=v["key"]).get("stops", []))
+            print_stops(stops)
 
 
 def cmd_plan(client, args):
-    origin = resolve_endpoint(client, args.origin)
-    destination = resolve_endpoint(client, args.destination)
-    data = client.get(
-        "trip-planner.json",
-        origin=origin,
-        destination=destination,
-        date=args.date,
-        time=args.depart or args.arrive,
-        mode="arrive-before" if args.arrive else "depart-after",
+    plans, day, origin_note, destination_note = core.plan_trip(
+        client, args.origin, args.destination, date=args.date, depart=args.depart, arrive=args.arrive
     )
-    plans = data.get("plans", [])
+    print_location_note(args.origin, origin_note)
+    print_location_note(args.destination, destination_note)
     if not plans:
         console.print("没有找到可行的方案。")
         return
-    # API 的时间限制并不严格，可能返回稍早出发或稍晚到达的方案：排到后面并标明
-    day = args.date or data["query-time"][:10]
-    plans.sort(key=lambda p: bool(time_warning(p["times"], day, args.depart, args.arrive)))
     for i, plan in enumerate(plans[: args.limit], 1):
         times, dur = plan["times"], plan["times"].get("durations", {})
         console.print(
-            f"\n方案 {i}  {clock(times['start'])} → {clock(times['end'])}"
+            f"\n方案 {i}  {core.parse_time(times['start']):%H:%M} → {core.parse_time(times['end']):%H:%M}"
             f"  共 {dur.get('total', '?')} 分钟"
             f"（乘车 {dur.get('riding', 0)}，步行 {dur.get('walking', 0)}，等待 {dur.get('waiting', 0)}）",
             style="bold",
@@ -360,40 +215,8 @@ def cmd_plan(client, args):
             console.print(line, soft_wrap=True)
 
 
-def time_warning(times, day, depart, arrive):
-    """方案不满足用户指定的时间时返回说明，否则返回 None。"""
-    if depart and parse_time(times["start"]) < parse_time(f"{day}T{depart}:00"):
-        return f"需要在 {depart} 之前出发"
-    if arrive and parse_time(times["end"]) > parse_time(f"{day}T{arrive}:00"):
-        return f"晚于 {arrive} 到达"
-    return None
-
-
-def plan_lines(segments):
-    for i, seg in enumerate(segments):
-        times = seg["times"]
-        line = Text(f"  {clock(times['start'])}–{clock(times['end'])}  ")
-        stop = (seg.get("to") or {}).get("stop")
-        where = f"{stop['name']}（{stop['key']}）" if stop else "目的地"
-        if seg["type"] == "ride":
-            line.append("乘坐 ").append_text(badge(seg["route"]))
-            line.append(f" 开往 {(seg.get('variant') or {}).get('name', '?')}")
-            # 乘车段不含站点，下车站就是下一段的起点
-            following = segments[i + 1] if i + 1 < len(segments) else {}
-            alight = (following.get("from") or {}).get("stop")
-            if alight:
-                line.append(f"，在 {alight['name']}（{alight['key']}）下车")
-        elif seg["type"] == "transfer":
-            start = (seg.get("from") or {}).get("stop")
-            same = start and stop and start["key"] == stop["key"]
-            line.append("原地换乘" if same else f"换乘：步行至 {where}")
-        else:
-            line.append(f"步行至 {where}")
-        yield line
-
-
 def cmd_alerts(client, args):
-    alerts = client.get("service-advisories.json", limit=args.limit).get("service-advisories", [])
+    alerts = core.list_alerts(client, limit=args.limit)
     if not alerts:
         console.print("当前没有服务公告。")
     for a in alerts:
@@ -404,7 +227,7 @@ def cmd_alerts(client, args):
 
 
 def cmd_status(client, args):
-    for s in client.get("statuses.json").get("statuses", []):
+    for s in core.list_statuses(client):
         console.print(f"{s['name']}: {s['value']}  {s.get('message') or s.get('description', '')}")
 
 
