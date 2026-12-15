@@ -163,6 +163,42 @@ class ApiKeyCheckTest(unittest.TestCase):
         self.assertFalse(oobe.looks_like_key("ab c"))
 
 
+class ApiKeyStageTest(unittest.TestCase):
+    def setUp(self):
+        self.t = Translator("en_ca")
+
+    def test_valid_saved_key_is_confirmed_without_prompt_or_rewrite(self):
+        d, path = temp_config({"api_key": FAKE_KEY})
+        secret = mock.Mock(side_effect=AssertionError("should not prompt"))
+        out = []
+        with d, mock.patch.object(oobe, "check_api_key", return_value=True), \
+                mock.patch("builtins.print", side_effect=lambda *a, **k: out.append(" ".join(map(str, a)))), \
+                mock.patch.object(config_store, "write_config") as write:
+            self.assertTrue(oobe.stage_api_key(self.t, path, read_secret=secret))
+            write.assert_not_called()
+        secret.assert_not_called()
+        self.assertEqual(out, [self.t("key_verified")])
+
+    def test_invalid_saved_key_falls_back_to_prompt(self):
+        d, path = temp_config({"api_key": FAKE_KEY})
+        secret = mock.Mock(return_value="NEW-FAKE-KEY")
+        with d, mock.patch.object(oobe, "check_api_key", side_effect=[False, True]), \
+                mock.patch("builtins.print"):
+            self.assertTrue(oobe.stage_api_key(self.t, path, read_secret=secret))
+            data = json.loads(path.read_text(encoding="utf-8"))
+        secret.assert_called_once()
+        self.assertEqual(data["api_key"], "NEW-FAKE-KEY")
+
+    def test_missing_key_prompts_and_saves_on_success(self):
+        d, path = temp_config({})
+        secret = mock.Mock(return_value=FAKE_KEY)
+        with d, mock.patch.object(oobe, "check_api_key", return_value=True), \
+                mock.patch("builtins.print"):
+            self.assertTrue(oobe.stage_api_key(self.t, path, read_secret=secret))
+            data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(data["api_key"], FAKE_KEY)
+
+
 class DependencyStageTest(unittest.TestCase):
     def test_skips_pip_when_modules_already_importable(self):
         t = Translator("en_ca")

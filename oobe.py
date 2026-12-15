@@ -131,16 +131,24 @@ def check_api_key(key):
     raise KeyCheckError(f"HTTP {resp.status_code}")
 
 
-def stage_api_key(t, config_path=CONFIG_PATH):
+def stage_api_key(t, config_path=CONFIG_PATH, read_secret=getpass.getpass):
+    stored = config_store.read_api_key(config_path)
+    if stored and looks_like_key(stored):
+        # 已保存的 key 有效：直接确认，不弹输入框，也不重复写文件
+        try:
+            if check_api_key(stored):
+                print(t("key_verified"))
+                return True
+        except KeyCheckError as exc:
+            print(t("key_check_failed", reason=str(exc)))
+            return False
+        print(t("key_stored_invalid"))
+
     print(t("key_intro"))
     print(t("key_apply", url=APPLY_URL))
     print(t("key_hidden_notice"))
-    stored = config_store.read_api_key(config_path)
     while True:
-        # 已经保存过的 key 先拿来验证；验证不过才要求输入
-        key = stored if stored else getpass.getpass(t("key_prompt"))
-        stored = None
-        key = (key or "").strip()
+        key = (read_secret(t("key_prompt")) or "").strip()
         if not looks_like_key(key):
             print(t("key_format"))
             continue

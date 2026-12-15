@@ -128,6 +128,8 @@
   "key_format": "Invalid format: the key must not be empty or contain spaces.",
   "key_rejected": "The API rejected this key as invalid. Please try again.",
   "key_check_failed": "Could not verify the key ({reason}). Try again later.",
+  "key_verified": "The saved API key is valid. No input needed.",
+  "key_stored_invalid": "The saved API key was rejected. Please enter a new one.",
   "key_saved": "API key saved to config.json.",
   "policies_done": "Policy defaults written to config.json (Policies).",
 
