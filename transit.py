@@ -14,6 +14,7 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+import audit
 import transitcore as core
 from render_common import badge, stops_table
 from transitcore import TransitClient, TransitError, load_api_key
@@ -284,7 +285,7 @@ def build_parser():
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
-        args.func(TransitClient(load_api_key()), args)
+        args.func(TransitClient(load_api_key(), on_response=audit.log_api_call), args)
     except TransitError as e:
         print(f"错误：{e}", file=sys.stderr)
         return 1

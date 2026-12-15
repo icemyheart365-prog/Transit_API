@@ -59,6 +59,33 @@ python3 transit_shell.py
 
 时间均为温尼伯当地时间。API 限制每个 key 每分钟 100 次请求。
 
+## 策略与管理员界面
+
+`config.json` 里有一个嵌套对象 `Policies`（类似注册表）：
+
+```json
+"Policies": {
+  "EnableLog": 0,
+  "admin": {
+    "DisableExit": 0,
+    "DisableMemorandum": 0,
+    "<项名>": "pbkdf2-sha256$200000$<盐>$<哈希>"
+  }
+}
+```
+
+开关值 `0` 不启用、`1` 启用，默认 `0`。`admin` 下值为字符串的键是管理员密码记录
+（PBKDF2-HMAC-SHA256，每条独立盐，只保存哈希）。
+
+- **进入管理员界面**：在 `transit_shell.py` 主菜单输入 `91781367`。没有密码记录时要求创建一条，
+  有的话输入任意一条已有密码即可。每次登录（成功或失败）都记入 `logs/admin_login.log`。
+- **管理员界面**可以修改 `Policies` 下的所有键、查看两份日志、新增密码。
+- **`EnableLog`**：为 `1` 时，每次 API 请求都记入 `logs/api_query.log`（时间、路径、参数、状态码、
+  返回内容）。API key 不会写入日志。
+- **`admin/DisableExit`**：为 `1` 时，主菜单的 `0` 退出被禁用。
+
+`logs/` 已加入 `.gitignore`。
+
 ## 代码结构
 
 | 文件 | 作用 |
@@ -72,6 +99,9 @@ python3 transit_shell.py
 | `terminal.py` | 指令调度层：清屏、读单个按键。操作系统类型在脚本启动时判断一次，之后不再判断。 |
 | `config_store.py` | `config.json` 的读写（只改自己的键）和 `OOBE_status` 闸门。 |
 | `oobe.py` | 安装向导，见上面"安装"一节。 |
+| `policies.py` | `Policies` 策略树（开关读写、默认值）和密码哈希/校验。 |
+| `audit.py` | 查询日志（EnableLog）和管理员登录日志。 |
+| `admin.py` | 管理员界面（独立脚本），从主菜单输入 `91781367` 进入。 |
 
 已知限制：`TransitError` 的错误信息目前仍然是写死的中文（这是最早就有的设计，
 这次没有改），所以交互式入口切到英文时，遇到报错仍会看到一句中文。

@@ -9,6 +9,7 @@ import requests
 
 import config_store
 import oobe
+import policies
 import terminal
 from translator import Translator
 
@@ -187,6 +188,7 @@ class PolicyStageTest(unittest.TestCase):
             self.assertTrue(oobe.stage_policies(t, path))
             data = json.loads(path.read_text(encoding="utf-8"))
             self.assertEqual(data["api_key"], FAKE_KEY)
+            self.assertEqual(data["Policies"]["EnableLog"], 0)
             self.assertEqual(
                 data["Policies"]["admin"],
                 {"DisableExit": 0, "DisableMemorandum": 0},
@@ -197,7 +199,7 @@ class PolicyStageTest(unittest.TestCase):
 
     def test_keeps_existing_switches_untouched(self):
         t = Translator("en_ca")
-        existing = {"Policies": {"admin": {"DisableExit": oobe.POLICY_ENABLED}}}
+        existing = {"Policies": {"admin": {"DisableExit": 1}}}
         d, path = temp_config(existing)
         with d, mock.patch("builtins.print"):
             oobe.stage_policies(t, path)

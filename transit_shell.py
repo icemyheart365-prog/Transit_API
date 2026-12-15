@@ -15,20 +15,29 @@
 """
 
 import argparse
+import subprocess
 import sys
+from pathlib import Path
 
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+import audit
 import config_store
+import policies
 import terminal
 import transitcore as core
 import ui_common as ui
+from transitcore import CONFIG_PATH
 from render_common import badge, stops_table
 from translator import SUPPORTED_LANGS, Translator, lang_label
 
 console = Console(markup=False, highlight=False)
+
+# 在主菜单输入这串数字进入管理员界面（不显示在菜单里）
+ADMIN_CODE = "91781367"
+ADMIN_SCRIPT = Path(__file__).resolve().parent / "admin.py"
 
 
 # ---------- 输入小工具（协议和 ui_common 一样，只是知道怎么翻译提示语）----------
@@ -351,6 +360,15 @@ def report_error(t, error):
     ui.safe_pause(t("press_any_key"))
 
 
+def exit_disabled(config_path=None):
+    """Policies/admin/DisableExit 为 1 时，菜单的 0 退出被禁用。配置读不出来时按未禁用处理。"""
+    try:
+        data = config_store.read_config(config_path or CONFIG_PATH)
+    except config_store.ConfigError:
+        return False
+    return policies.is_on(data, policies.DISABLE_EXIT_PATH)
+
+
 def confirm_exit(t):
     terminal.clear_screen()
     try:
@@ -389,7 +407,7 @@ def main(argv=None):
         return 1
 
     try:
-        client = core.TransitClient(core.load_api_key())
+        client = core.TransitClient(core.load_api_key(), on_response=audit.log_api_call)
     except core.TransitError as e:
         console.print(str(e), style="bold red")
         return 1
@@ -400,10 +418,17 @@ def main(argv=None):
                 terminal.clear_screen()
                 print_menu(t)
                 choice = input(t("menu_prompt")).strip().casefold()
+                if choice == ADMIN_CODE:
+                    # 进入独立的管理员脚本，本脚本随之退出
+                    return subprocess.call([sys.executable, str(ADMIN_SCRIPT)])
                 if choice == "l":
                     t = Translator(select_language(t.lang))
                     continue
                 if choice == "0":
+                    if exit_disabled():
+                        console.print(t("exit_disabled"))
+                        ui.safe_pause(t("press_any_key_spaced"))
+                        continue
                     confirm_exit(t)
                     continue
                 feature = FEATURES.get(choice)

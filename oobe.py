@@ -29,18 +29,14 @@ import terminal
 import transit_shell
 import ui_common as ui
 from translator import Translator
+import audit
+import policies
 from transitcore import BASE_URL, CONFIG_PATH, is_invalid_key_reply
 
 BASE_DIR = CONFIG_PATH.parent
 APPLY_URL = "https://api.winnipegtransit.com/"
 MIN_PYTHON = (3, 10)
 # 策略是 config.json 里的嵌套对象（类似注册表的 键/子键），不是磁盘上的文件夹
-POLICY_ROOT = "Policies"
-POLICY_ADMIN = "admin"
-POLICY_FLAGS = ("DisableExit", "DisableMemorandum")
-# 模拟注册表 DWORD：0x00000000 = 不启用，0x00000001 = 启用
-POLICY_DISABLED = 0
-POLICY_ENABLED = 1
 STAGE_COUNT = 5
 HTTP_TIMEOUT = 15
 # 与 requirements.txt 对应的导入名（requests、rich）
@@ -127,6 +123,7 @@ def check_api_key(key):
         )
     except requests.RequestException as exc:
         raise KeyCheckError(f"network:{type(exc).__name__}") from None
+    audit.log_api_call("statuses.json", {}, resp.status_code, resp.text, key)
     if resp.status_code == 200:
         return True
     if is_invalid_key_reply(resp.status_code, resp.text):
@@ -164,11 +161,10 @@ def stage_api_key(t, config_path=CONFIG_PATH):
 
 def stage_policies(t, config_path=CONFIG_PATH):
     data = config_store.read_config(config_path)
-    admin = data.setdefault(POLICY_ROOT, {}).setdefault(POLICY_ADMIN, {})
-    for name in POLICY_FLAGS:
-        # setdefault 不会覆盖已有的键：之前设置过的开关保持原样
-        admin.setdefault(name, POLICY_DISABLED)
-    config_store.write_config({POLICY_ROOT: data[POLICY_ROOT]}, config_path)
+    pol = policies.policies_of(data)
+    # 补齐默认值（EnableLog、DisableExit、DisableMemorandum 都是 0），不覆盖已有的值
+    policies.apply_defaults(pol)
+    config_store.write_config({policies.ROOT: pol}, config_path)
     print(t("policies_done"))
     return True
 
