@@ -30,6 +30,15 @@ class TransitError(Exception):
     """可以直接展示给用户的错误，消息中不得包含 API key。"""
 
 
+def is_invalid_key_reply(status_code, text):
+    """判断是不是 API 对“无效 key”的回复。
+
+    实测：无效或缺失的 key 返回的是 HTTP 500 加正文 "Invalid API Key"，并不是 401/403。
+    所以不能只看状态码。
+    """
+    return status_code in (401, 403) or "invalid api key" in (text or "").lower()
+
+
 def load_api_key(path=CONFIG_PATH):
     try:
         key = json.loads(path.read_text(encoding="utf-8"))["api_key"]
@@ -64,7 +73,7 @@ class TransitClient:
 
         if resp.status_code == 404:
             raise TransitError("未找到：请检查站点号、线路号或地点")
-        if resp.status_code in (401, 403):
+        if is_invalid_key_reply(resp.status_code, resp.text):
             raise TransitError("API 拒绝访问：请检查 api_key 是否有效，或是否超出每分钟 100 次的限制")
         if resp.status_code != 200:
             detail = resp.text.replace(self._api_key, "***").strip()[:200]

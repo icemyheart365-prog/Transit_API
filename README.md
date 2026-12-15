@@ -3,16 +3,30 @@
 基于 [Open Data Web Service API v4](https://api.winnipegtransit.com/home/api/v4) 的查询工具，
 有命令行和交互式菜单两种入口。
 
-## 安装
+## 安装（安装向导）
 
 ```bash
-pip install -r requirements.txt
+python3 oobe.py
 ```
 
-在 `transit.py` 同目录创建 `config.json`（已被 Git 忽略，请勿提交）：
+向导会依次：检查环境并测试能否连上 API → 安装依赖（缺依赖时才会用 pip，需要确认）→
+校验并保存 API key（没有 key 或 key 无效会反复要求输入，输入时屏幕不显示任何字符）→
+在 `config.json` 里写入嵌套的策略开关 `Policies -> admin -> DisableExit / DisableMemorandum`（值 `0` 不启用、`1` 启用，默认 `0`）→ 写入完成标记。
+
+向导的进度记在 `config.json` 的 `OOBE_status` 里：正整数表示正在进行第几步，
+中途断掉（断网、Ctrl+C、pip 失败……）再次运行会从那一步继续；`0` 表示已完成。
+
+`config.json`（已被 Git 忽略，请勿提交）由向导生成，也可以手动创建：
 
 ```json
-{"api_key": "你的 API key"}
+{"api_key": "你的 API key", "OOBE_status": 0}
+```
+
+`transit_shell.py` 启动时会检查 `OOBE_status`：不是 `0` 就拒绝启动，提示先运行向导。
+确实要跳过检查，加 `-F` / `--force`：
+
+```bash
+python3 transit_shell.py -F
 ```
 
 ## 用法
@@ -55,6 +69,9 @@ python3 transit_shell.py
 | `transit_shell.py` | 交互式菜单入口：常驻循环、读键盘、多语言。 |
 | `translator.py` / `i18n/*.json` | 交互式入口用的翻译表。 |
 | `ui_common.py` | 交互式入口的通用输入协议（确认、选择、按任意键继续），不涉及具体文案。 |
+| `terminal.py` | 指令调度层：清屏、读单个按键。操作系统类型在脚本启动时判断一次，之后不再判断。 |
+| `config_store.py` | `config.json` 的读写（只改自己的键）和 `OOBE_status` 闸门。 |
+| `oobe.py` | 安装向导，见上面"安装"一节。 |
 
 已知限制：`TransitError` 的错误信息目前仍然是写死的中文（这是最早就有的设计，
 这次没有改），所以交互式入口切到英文时，遇到报错仍会看到一句中文。

@@ -14,12 +14,15 @@
   英文界面下这类报错也会原样显示中文，这是已知的限制，这次没有一并解决。
 """
 
+import argparse
 import sys
 
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+import config_store
+import terminal
 import transitcore as core
 import ui_common as ui
 from render_common import badge, stops_table
@@ -349,7 +352,7 @@ def report_error(t, error):
 
 
 def confirm_exit(t):
-    ui.clear_screen()
+    terminal.clear_screen()
     try:
         confirmed = ui.confirm(t("exit_confirm"), invalid_message=t("exit_invalid"))
     except EOFError:
@@ -361,9 +364,30 @@ def confirm_exit(t):
         sys.exit(0)
 
 
-def main():
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description="Winnipeg Transit 交互式菜单")
+    p.add_argument(
+        "-F", "--force", action="store_true",
+        help="跳过安装向导（OOBE）未完成的检查，直接启动",
+    )
+    return p.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    terminal.init_terminal()  # 每个交互式脚本开头只判断一次操作系统
     lang = select_language()
     t = Translator(lang)
+    try:
+        config_store.check_oobe_gate(force=args.force)
+    except config_store.OobeGateError as e:
+        status = "missing" if e.status is None else e.status
+        console.print(t("gate_blocked", status=status), style="bold red")
+        return 1
+    except config_store.ConfigError:
+        console.print(t("oobe_config_broken"), style="bold red")
+        return 1
+
     try:
         client = core.TransitClient(core.load_api_key())
     except core.TransitError as e:
@@ -373,7 +397,7 @@ def main():
     while True:
         try:
             try:
-                ui.clear_screen()
+                terminal.clear_screen()
                 print_menu(t)
                 choice = input(t("menu_prompt")).strip().casefold()
                 if choice == "l":
