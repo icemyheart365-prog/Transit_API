@@ -15,7 +15,6 @@
 """
 
 import argparse
-import subprocess
 import sys
 from pathlib import Path
 
@@ -433,7 +432,7 @@ def main(argv=None):
                 choice = input(t("menu_prompt")).strip().casefold()
                 if choice == ADMIN_CODE:
                     # 进入独立的管理员脚本，本脚本随之退出
-                    return subprocess.call([sys.executable, str(ADMIN_SCRIPT)])
+                    return terminal.run_child([sys.executable, str(ADMIN_SCRIPT)])
                 if choice == "l":
                     t = Translator(select_language(t.lang))
                     continue

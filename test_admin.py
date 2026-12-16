@@ -216,6 +216,12 @@ class MenuPauseTest(unittest.TestCase):
             admin.admin_menu(self.t, path)
         pause.assert_not_called()
 
+    def test_ctrl_c_at_admin_menu_returns_to_menu_instead_of_exiting(self):
+        d, path = temp_config({"Policies": {"EnableLog": 0}})
+        with d, mock.patch("builtins.print"), \
+                mock.patch("builtins.input", side_effect=[KeyboardInterrupt, "0"]):
+            admin.admin_menu(self.t, path)  # 不抛异常，正常由 "0" 退出
+
     def test_completed_edit_still_waits_for_a_keypress(self):
         d, path = temp_config({"Policies": {"EnableLog": 0}})
         with d, mock.patch("builtins.print"), \
@@ -223,6 +229,23 @@ class MenuPauseTest(unittest.TestCase):
                 mock.patch.object(admin.ui, "safe_pause") as pause:
             admin.admin_menu(self.t, path)
         pause.assert_called_once()
+
+
+class ChildInterruptTest(unittest.TestCase):
+    def test_parent_ignores_ctrl_c_only_while_child_runs(self):
+        import signal
+        import terminal
+        seen = {}
+
+        def fake_call(cmd, **kwargs):
+            seen["during"] = signal.getsignal(signal.SIGINT)
+            return 7
+
+        before = signal.getsignal(signal.SIGINT)
+        with mock.patch("subprocess.call", side_effect=fake_call):
+            self.assertEqual(terminal.run_child(["x"]), 7)
+        self.assertEqual(seen["during"], signal.SIG_IGN)
+        self.assertEqual(signal.getsignal(signal.SIGINT), before)
 
 
 class ExitSwitchTest(unittest.TestCase):

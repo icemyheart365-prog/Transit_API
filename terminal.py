@@ -77,3 +77,23 @@ def clear_screen():
 def read_key():
     _ensure_initialized()
     return _read_key()
+
+
+def run_child(cmd):
+    """启动子脚本并等待它结束，返回退出码。
+
+    父进程在等待期间忽略 Ctrl+C：Ctrl+C 只交给子脚本处理。否则
+    subprocess.run/call 会在父进程收到 KeyboardInterrupt 时先把子进程杀掉。
+    子进程恢复默认的 Ctrl+C 行为（POSIX 上通过 preexec_fn，Windows 不继承信号设置）。
+    """
+    import signal
+    import subprocess
+
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    kwargs = {}
+    if os.name != "nt":
+        kwargs["preexec_fn"] = lambda: signal.signal(signal.SIGINT, signal.SIG_DFL)
+    try:
+        return subprocess.call(cmd, **kwargs)
+    finally:
+        signal.signal(signal.SIGINT, previous)

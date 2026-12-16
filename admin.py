@@ -138,28 +138,39 @@ def show_log(t, log_name, empty_note=None):
 
 def admin_menu(t, config_path=CONFIG_PATH):
     while True:
-        console.print()
-        for key in ("admin_menu_policies", "admin_menu_login_log", "admin_menu_query_log",
-                    "admin_menu_add_password", "admin_menu_exit"):
-            console.print(t(key))
-        choice = input(t("menu_prompt")).strip()
-        if choice == "1":
-            if edit_policies(t, config_path) is False:
-                continue  # 用户已取消，直接回到菜单
-        elif choice == "2":
-            show_log(t, audit.LOGIN_LOG_NAME)
-        elif choice == "3":
-            note = None if audit.query_logging_enabled(config_path) else t("admin_query_log_off")
-            show_log(t, audit.API_LOG_NAME, empty_note=note)
-        elif choice == "4":
-            create_password(t, config_path)
-        elif choice == "0":
-            console.print(t("admin_bye"))
-            return
-        else:
-            console.print(t("invalid_choice"))
-            continue
-        ui.safe_pause(t("press_any_key"))
+        try:
+            if _admin_menu_step(t, config_path):
+                return
+        except KeyboardInterrupt:
+            # 与主菜单一致：Ctrl+C 不退出，只是回到菜单
+            console.print()
+
+
+def _admin_menu_step(t, config_path):
+    """显示一次菜单并执行一个选项。返回 True 表示退出管理员界面。"""
+    console.print()
+    for key in ("admin_menu_policies", "admin_menu_login_log", "admin_menu_query_log",
+                "admin_menu_add_password", "admin_menu_exit"):
+        console.print(t(key))
+    choice = input(t("menu_prompt")).strip()
+    if choice == "1":
+        if edit_policies(t, config_path) is False:
+            return False  # 用户已取消，直接回到菜单
+    elif choice == "2":
+        show_log(t, audit.LOGIN_LOG_NAME)
+    elif choice == "3":
+        note = None if audit.query_logging_enabled(config_path) else t("admin_query_log_off")
+        show_log(t, audit.API_LOG_NAME, empty_note=note)
+    elif choice == "4":
+        create_password(t, config_path)
+    elif choice == "0":
+        console.print(t("admin_bye"))
+        return True
+    else:
+        console.print(t("invalid_choice"))
+        return False
+    ui.safe_pause(t("press_any_key"))
+    return False
 
 
 def main(config_path=CONFIG_PATH):

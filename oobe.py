@@ -212,7 +212,7 @@ def run(t, config_path=CONFIG_PATH, base_dir=BASE_DIR):
         print(t("done"))
 
     if ui.confirm(t("launch_confirm"), default=False, invalid_message=t("invalid_input")):
-        subprocess.run([sys.executable, str(base_dir / "transit_shell.py")])
+        terminal.run_child([sys.executable, str(base_dir / "transit_shell.py")])
     return 0
 
 
