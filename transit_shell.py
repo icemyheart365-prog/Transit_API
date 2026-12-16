@@ -369,6 +369,19 @@ def exit_disabled(config_path=None):
     return policies.is_on(data, policies.DISABLE_EXIT_PATH)
 
 
+def handle_eof(t):
+    """Ctrl+D（EOF）：和菜单的 0 一样受 DisableExit 控制。"""
+    if exit_disabled():
+        console.print()
+        console.print(t("exit_disabled"))
+        if not sys.stdin.isatty():
+            # 非交互输入（管道、已关闭的 stdin）没有办法继续按键，否则会无限循环
+            sys.exit(0)
+        ui.safe_pause(t("press_any_key_spaced"))
+        return
+    confirm_exit(t)
+
+
 def confirm_exit(t):
     terminal.clear_screen()
     try:
@@ -439,7 +452,7 @@ def main(argv=None):
                 feature(client, t)
                 ui.safe_pause(t("press_any_key"))
             except EOFError:
-                confirm_exit(t)
+                handle_eof(t)
             except KeyboardInterrupt:
                 console.print()
             except core.TransitError as e:

@@ -199,5 +199,33 @@ class ExitSwitchTest(unittest.TestCase):
             self.assertFalse(transit_shell.exit_disabled(path))
 
 
+class CtrlDTest(unittest.TestCase):
+    def setUp(self):
+        self.t = Translator("en_ca")
+
+    def test_ctrl_d_is_blocked_when_disable_exit_is_one(self):
+        with mock.patch.object(transit_shell, "exit_disabled", return_value=True), \
+                mock.patch.object(transit_shell, "confirm_exit") as confirm, \
+                mock.patch.object(transit_shell.ui, "safe_pause") as pause, \
+                mock.patch.object(transit_shell.sys.stdin, "isatty", return_value=True), \
+                mock.patch("builtins.print"):
+            transit_shell.handle_eof(self.t)
+        confirm.assert_not_called()
+        pause.assert_called_once()
+
+    def test_ctrl_d_asks_to_exit_when_not_disabled(self):
+        with mock.patch.object(transit_shell, "exit_disabled", return_value=False), \
+                mock.patch.object(transit_shell, "confirm_exit") as confirm:
+            transit_shell.handle_eof(self.t)
+        confirm.assert_called_once()
+
+    def test_non_interactive_stdin_does_not_loop_forever(self):
+        with mock.patch.object(transit_shell, "exit_disabled", return_value=True), \
+                mock.patch.object(transit_shell.sys.stdin, "isatty", return_value=False), \
+                mock.patch("builtins.print"):
+            with self.assertRaises(SystemExit):
+                transit_shell.handle_eof(self.t)
+
+
 if __name__ == "__main__":
     unittest.main()

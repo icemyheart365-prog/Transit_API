@@ -82,7 +82,7 @@ python3 transit_shell.py
 - **管理员界面**可以修改 `Policies` 下的所有键、查看两份日志、新增密码。
 - **`EnableLog`**：为 `1` 时，每次 API 请求都记入 `logs/api_query.log`（时间、路径、参数、状态码、
   返回内容）。API key 不会写入日志。
-- **`admin/DisableExit`**：为 `1` 时，主菜单的 `0` 退出被禁用。
+- **`admin/DisableExit`**：为 `1` 时，主菜单的 `0` 和 Ctrl+D 退出都被禁用。非交互输入（管道）下 EOF 会直接退出，否则会死循环。
 
 `logs/` 已加入 `.gitignore`。
 
