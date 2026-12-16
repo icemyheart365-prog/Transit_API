@@ -95,7 +95,7 @@ def edit_policies(t, config_path=CONFIG_PATH):
         console.print(f"  {label} = {shown}")
     key = input(t("admin_edit_prompt")).strip()
     if not key:
-        return
+        return False  # 直接回车返回，不需要再按任意键
     path = tuple(part for part in key.split("/") if part)
     values = dict(rows)
     if path not in values:
@@ -110,7 +110,7 @@ def edit_policies(t, config_path=CONFIG_PATH):
         elif choice == "d":
             policies.delete_value(tree, path)
         else:
-            return
+            return False
     else:
         choice = input(t("admin_switch_prompt")).strip().casefold()
         if choice == "d":
@@ -122,6 +122,7 @@ def edit_policies(t, config_path=CONFIG_PATH):
             return
     _save(tree, config_path)
     console.print(t("admin_saved"))
+    return True
 
 
 def show_log(t, log_name, empty_note=None):
@@ -143,7 +144,8 @@ def admin_menu(t, config_path=CONFIG_PATH):
             console.print(t(key))
         choice = input(t("menu_prompt")).strip()
         if choice == "1":
-            edit_policies(t, config_path)
+            if edit_policies(t, config_path) is False:
+                continue  # 用户已取消，直接回到菜单
         elif choice == "2":
             show_log(t, audit.LOGIN_LOG_NAME)
         elif choice == "3":

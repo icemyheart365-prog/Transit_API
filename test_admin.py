@@ -204,6 +204,27 @@ class AdminFlowTest(unittest.TestCase):
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["Policies"]["EnableLog"], 0)
 
 
+class MenuPauseTest(unittest.TestCase):
+    def setUp(self):
+        self.t = Translator("en_ca")
+
+    def test_backing_out_of_edit_does_not_ask_for_a_keypress(self):
+        d, path = temp_config({"Policies": {"EnableLog": 0}})
+        with d, mock.patch("builtins.print"), \
+                mock.patch("builtins.input", side_effect=["1", "", "0"]), \
+                mock.patch.object(admin.ui, "safe_pause") as pause:
+            admin.admin_menu(self.t, path)
+        pause.assert_not_called()
+
+    def test_completed_edit_still_waits_for_a_keypress(self):
+        d, path = temp_config({"Policies": {"EnableLog": 0}})
+        with d, mock.patch("builtins.print"), \
+                mock.patch("builtins.input", side_effect=["1", "Policies/EnableLog", "1", "0"]), \
+                mock.patch.object(admin.ui, "safe_pause") as pause:
+            admin.admin_menu(self.t, path)
+        pause.assert_called_once()
+
+
 class ExitSwitchTest(unittest.TestCase):
     def test_exit_disabled_only_when_disable_exit_is_one(self):
         d, path = temp_config({"Policies": {"DisableExit": 1}})
