@@ -43,12 +43,12 @@ def load_api_key(path=CONFIG_PATH):
     try:
         key = json.loads(path.read_text(encoding="utf-8"))["api_key"]
     except FileNotFoundError:
-        raise TransitError(f"找不到配置文件 {path}") from None
+        raise TransitError(f"Config file not found: {path}") from None
     except (ValueError, KeyError, TypeError):
         # 不附带原始异常：JSONDecodeError 会携带文件全文
-        raise TransitError(f'{path} 格式错误，应为 {{"api_key": "..."}}') from None
+        raise TransitError(f'{path} is malformed; expected {{"api_key": "..."}}') from None
     if not isinstance(key, str) or not key.strip():
-        raise TransitError(f"{path} 中的 api_key 为空或不是字符串")
+        raise TransitError(f"api_key in {path} is empty or not a string")
     return key.strip()
 
 
@@ -73,23 +73,23 @@ class TransitClient:
                 BASE_URL + path, params=params, timeout=20, allow_redirects=False
             )
         except requests.Timeout:
-            raise TransitError("请求超时，请稍后重试") from None
+            raise TransitError("Request timed out. Please try again.") from None
         except requests.RequestException as e:
-            raise TransitError(f"网络请求失败（{type(e).__name__}）") from None
+            raise TransitError(f"Network request failed ({type(e).__name__})") from None
         if self._on_response is not None:
             self._on_response(path, query, resp.status_code, resp.text, self._api_key)
 
         if resp.status_code == 404:
-            raise TransitError("未找到：请检查站点号、线路号或地点")
+            raise TransitError("Not found: check the stop number, route number or location.")
         if is_invalid_key_reply(resp.status_code, resp.text):
-            raise TransitError("API 拒绝访问：请检查 api_key 是否有效，或是否超出每分钟 100 次的限制")
+            raise TransitError("API access denied: check that the api_key is valid, and that you are under the limit of 100 requests per minute.")
         if resp.status_code != 200:
             detail = resp.text.replace(self._api_key, "***").strip()[:200]
-            raise TransitError(f"API 返回 HTTP {resp.status_code}：{detail}")
+            raise TransitError(f"API returned HTTP {resp.status_code}: {detail}")
         try:
             return resp.json()
         except ValueError:
-            raise TransitError("API 返回了无法解析的内容") from None
+            raise TransitError("API returned a response that could not be parsed.") from None
 
 
 # ---------- 基础解析 ----------
@@ -173,7 +173,7 @@ def search_location(client, text):
     results = client.get(f"locations:{quote(text, safe='')}.json").get("locations", [])
     results = [r for r in results if r.get("type") in LOCATION_PATHS]
     if not results:
-        raise TransitError(f"找不到地点：{text}")
+        raise TransitError(f"Location not found: {text}")
     others = list(dict.fromkeys(location_name(r) for r in results[1:]))[:4]
     return results[0], others
 
