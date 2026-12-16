@@ -148,7 +148,7 @@
   "admin_login_failed": "密码错误。",
   "admin_policy_header": "Policies：",
   "admin_hash_hidden": "（密码记录，已隐藏）",
-  "admin_edit_prompt": "要修改的键（如 admin/DisableExit），直接回车返回：",
+  "admin_edit_prompt": "要修改的键（如 Policies/DisableExit），直接回车返回：",
   "admin_key_unknown": "没有这个键。",
   "admin_switch_prompt": "新值：0 不启用，1 启用，d 删除：",
   "admin_password_prompt": "p 重设密码，d 删除这条记录，回车取消：",

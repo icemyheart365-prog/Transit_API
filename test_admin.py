@@ -47,19 +47,28 @@ class PasswordTest(unittest.TestCase):
 class PolicyTreeTest(unittest.TestCase):
     def test_switch_is_on_only_for_integer_one(self):
         for value, expected in ((1, True), (0, False), ("1", False), (True, False), (None, False)):
-            data = {"Policies": {"admin": {"DisableExit": value}}}
+            data = {"Policies": {"DisableExit": value}}
             self.assertEqual(policies.is_on(data, policies.DISABLE_EXIT_PATH), expected, value)
 
-    def test_password_records_are_only_string_values(self):
-        data = {"Policies": {"admin": {"DisableExit": 0, "alice": "pbkdf2-sha256$1$00$00"}}}
+    def test_password_records_are_only_valid_hashes_under_top_level_admin(self):
+        good = policies.hash_password("pw", iterations=1000)
+        data = {
+            "Policies": {"DisableExit": 0, "alice": good},   # 开关对象里的字符串不算
+            "admin": {"alice": good, "defultuser0": "", "junk": "not-a-hash"},
+        }
         self.assertEqual(list(policies.password_records(data)), ["alice"])
 
+    def test_empty_placeholder_is_not_a_record(self):
+        self.assertFalse(policies.is_record(""))
+        self.assertFalse(policies.is_record("pbkdf2-sha256$1$00$"))
+        self.assertTrue(policies.is_record(policies.hash_password("pw", iterations=1000)))
+
     def test_apply_defaults_keeps_existing_values(self):
-        pol = {"EnableLog": 1, "admin": {"DisableExit": 1}}
+        pol = {"EnableLog": 1, "DisableExit": 1}
         policies.apply_defaults(pol)
         self.assertEqual(pol["EnableLog"], 1)
-        self.assertEqual(pol["admin"]["DisableExit"], 1)
-        self.assertEqual(pol["admin"]["DisableMemorandum"], 0)
+        self.assertEqual(pol["DisableExit"], 1)
+        self.assertEqual(pol["DisableMemorandum"], 0)
 
     def test_entry_name_rules(self):
         self.assertFalse(policies.is_valid_entry_name("  ", []))
@@ -142,7 +151,7 @@ class AdminFlowTest(unittest.TestCase):
             raw = path.read_text(encoding="utf-8")
             data = json.loads(raw)
             self.assertEqual(name, "alice")
-            self.assertTrue(policies.verify_password("s3cret", data["Policies"]["admin"]["alice"]))
+            self.assertTrue(policies.verify_password("s3cret", data["admin"]["alice"]))
             self.assertNotIn("s3cret", raw)
             self.assertEqual(data["api_key"], FAKE_KEY)  # 其他键保持不变
             self.assertEqual(json.loads(audit.read_tail(audit.LOGIN_LOG_NAME)[0])["event"], "password_created")
@@ -154,13 +163,13 @@ class AdminFlowTest(unittest.TestCase):
                 mock.patch("getpass.getpass", side_effect=["one", "two", "same", "same"]):
             admin.create_password(self.t, path)
             data = json.loads(path.read_text(encoding="utf-8"))
-            self.assertTrue(policies.verify_password("same", data["Policies"]["admin"]["bob"]))
+            self.assertTrue(policies.verify_password("same", data["admin"]["bob"]))
 
     def test_login_accepts_any_matching_entry_and_logs_it(self):
-        d, path = temp_config({"Policies": {"admin": {
+        d, path = temp_config({"admin": {
             "alice": policies.hash_password("pw-a", iterations=1000),
             "bob": policies.hash_password("pw-b", iterations=1000),
-        }}})
+        }})
         with d, mock.patch("builtins.print"), \
                 mock.patch("getpass.getpass", side_effect=["nope", "pw-b"]):
             self.assertEqual(admin.login(self.t, path), "bob")
@@ -169,29 +178,38 @@ class AdminFlowTest(unittest.TestCase):
                          [("login_failed", None), ("login_ok", "bob")])
 
     def test_edit_switch_to_one_and_delete(self):
-        d, path = temp_config({"Policies": {"EnableLog": 0, "admin": {"DisableExit": 0}}})
+        d, path = temp_config({"Policies": {"EnableLog": 0, "DisableExit": 0}})
         with d, mock.patch("builtins.print"):
-            with mock.patch("builtins.input", side_effect=["EnableLog", "1"]):
+            with mock.patch("builtins.input", side_effect=["Policies/EnableLog", "1"]):
                 admin.edit_policies(self.t, path)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["Policies"]["EnableLog"], 1)
-            with mock.patch("builtins.input", side_effect=["admin/DisableExit", "d"]):
+            with mock.patch("builtins.input", side_effect=["Policies/DisableExit", "d"]):
                 admin.edit_policies(self.t, path)
-            self.assertNotIn("DisableExit", json.loads(path.read_text(encoding="utf-8"))["Policies"]["admin"])
+            self.assertNotIn("DisableExit", json.loads(path.read_text(encoding="utf-8"))["Policies"])
+
+    def test_placeholder_admin_entry_can_be_given_a_password(self):
+        d, path = temp_config({"admin": {"defultuser0": ""}})
+        with d, mock.patch("builtins.print"), \
+                mock.patch("builtins.input", side_effect=["admin/defultuser0", "p"]), \
+                mock.patch("getpass.getpass", side_effect=["pw9", "pw9"]):
+            admin.edit_policies(self.t, path)
+            data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertTrue(policies.verify_password("pw9", data["admin"]["defultuser0"]))
 
     def test_invalid_switch_value_is_rejected(self):
         d, path = temp_config({"Policies": {"EnableLog": 0}})
         with d, mock.patch("builtins.print"), \
-                mock.patch("builtins.input", side_effect=["EnableLog", "yes"]):
+                mock.patch("builtins.input", side_effect=["Policies/EnableLog", "yes"]):
             admin.edit_policies(self.t, path)
             self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["Policies"]["EnableLog"], 0)
 
 
 class ExitSwitchTest(unittest.TestCase):
     def test_exit_disabled_only_when_disable_exit_is_one(self):
-        d, path = temp_config({"Policies": {"admin": {"DisableExit": 1}}})
+        d, path = temp_config({"Policies": {"DisableExit": 1}})
         with d:
             self.assertTrue(transit_shell.exit_disabled(path))
-        d, path = temp_config({"Policies": {"admin": {"DisableExit": 0}}})
+        d, path = temp_config({"Policies": {"DisableExit": 0}})
         with d:
             self.assertFalse(transit_shell.exit_disabled(path))
         d, path = temp_config(None)  # 没有配置文件

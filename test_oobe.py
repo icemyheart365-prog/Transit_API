@@ -226,22 +226,24 @@ class PolicyStageTest(unittest.TestCase):
             self.assertEqual(data["api_key"], FAKE_KEY)
             self.assertEqual(data["Policies"]["EnableLog"], 0)
             self.assertEqual(
-                data["Policies"]["admin"],
-                {"DisableExit": 0, "DisableMemorandum": 0},
+                data["Policies"],
+                {"EnableLog": 0, "DisableExit": 0, "DisableMemorandum": 0},
             )
-            self.assertIs(type(data["Policies"]["admin"]["DisableExit"]), int)
+            self.assertIs(type(data["Policies"]["DisableExit"]), int)
+            self.assertEqual(data["admin"], {})  # 顶层 admin 占位，没有密码记录
             # 没有在磁盘上创建任何 Policies 文件夹
             self.assertFalse((path.parent / "Policies").exists())
 
     def test_keeps_existing_switches_untouched(self):
         t = Translator("en_ca")
-        existing = {"Policies": {"admin": {"DisableExit": 1}}}
+        existing = {"Policies": {"DisableExit": 1}, "admin": {"alice": "keep-me"}}
         d, path = temp_config(existing)
         with d, mock.patch("builtins.print"):
             oobe.stage_policies(t, path)
             data = json.loads(path.read_text(encoding="utf-8"))
-            self.assertEqual(data["Policies"]["admin"]["DisableExit"], 1)
-            self.assertIn("DisableMemorandum", data["Policies"]["admin"])
+            self.assertEqual(data["Policies"]["DisableExit"], 1)
+            self.assertIn("DisableMemorandum", data["Policies"])
+            self.assertEqual(data["admin"], {"alice": "keep-me"})  # 已有的密码记录原样保留
 
 
 class RunFlowTest(unittest.TestCase):

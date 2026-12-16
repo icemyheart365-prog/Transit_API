@@ -11,7 +11,7 @@ python3 oobe.py
 
 向导会依次：检查环境并测试能否连上 API → 安装依赖（缺依赖时才会用 pip，需要确认）→
 校验并保存 API key（没有 key 或 key 无效会反复要求输入，输入时屏幕不显示任何字符）→
-在 `config.json` 里写入嵌套的策略开关 `Policies -> admin -> DisableExit / DisableMemorandum`（值 `0` 不启用、`1` 启用，默认 `0`）→ 写入完成标记。
+在 `config.json` 里写入策略开关 `Policies -> DisableExit / DisableMemorandum / EnableLog`（值 `0` 不启用、`1` 启用，默认 `0`）→ 写入完成标记。
 
 向导的进度记在 `config.json` 的 `OOBE_status` 里：正整数表示正在进行第几步，
 中途断掉（断网、Ctrl+C、pip 失败……）再次运行会从那一步继续；`0` 表示已完成。
@@ -61,28 +61,28 @@ python3 transit_shell.py
 
 ## 策略与管理员界面
 
-`config.json` 里有一个嵌套对象 `Policies`（类似注册表）：
+`config.json` 里有两个嵌套对象（类似注册表）：开关放在 `Policies` 里，密码记录放在与它平级的 `admin` 里：
 
 ```json
 "Policies": {
   "EnableLog": 0,
-  "admin": {
-    "DisableExit": 0,
-    "DisableMemorandum": 0,
-    "<项名>": "pbkdf2-sha256$200000$<盐>$<哈希>"
-  }
+  "DisableExit": 0,
+  "DisableMemorandum": 0
+},
+"admin": {
+  "<项名>": "pbkdf2-sha256$200000$<盐>$<哈希>"
 }
 ```
 
-开关值 `0` 不启用、`1` 启用，默认 `0`。`admin` 下值为字符串的键是管理员密码记录
-（PBKDF2-HMAC-SHA256，每条独立盐，只保存哈希）。
+开关值 `0` 不启用、`1` 启用，默认 `0`。`admin` 下只有格式合法的哈希才算密码记录
+（PBKDF2-HMAC-SHA256，每条独立盐，只保存哈希）；空字符串等占位值不算。
 
 - **进入管理员界面**：在 `transit_shell.py` 主菜单输入 `91781367`。没有密码记录时要求创建一条，
   有的话输入任意一条已有密码即可。每次登录（成功或失败）都记入 `logs/admin_login.log`。
-- **管理员界面**可以修改 `Policies` 下的所有键、查看两份日志、新增密码。
+- **管理员界面**可以修改 `Policies` 下的开关和 `admin` 下的密码、查看两份日志、新增密码。
 - **`EnableLog`**：为 `1` 时，每次 API 请求都记入 `logs/api_query.log`（时间、路径、参数、状态码、
   返回内容）。API key 不会写入日志。
-- **`admin/DisableExit`**：为 `1` 时，主菜单的 `0` 和 Ctrl+D 退出都被禁用。非交互输入（管道）下 EOF 会直接退出，否则会死循环。
+- **`Policies/DisableExit`**：为 `1` 时，主菜单的 `0` 和 Ctrl+D 退出都被禁用。非交互输入（管道）下 EOF 会直接退出，否则会死循环。
 
 `logs/` 已加入 `.gitignore`。
 

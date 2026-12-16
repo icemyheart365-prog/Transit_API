@@ -168,11 +168,10 @@ def stage_api_key(t, config_path=CONFIG_PATH, read_secret=getpass.getpass):
 
 
 def stage_policies(t, config_path=CONFIG_PATH):
-    data = config_store.read_config(config_path)
-    pol = policies.policies_of(data)
+    tree = policies.tree_of(config_store.read_config(config_path))
     # 补齐默认值（EnableLog、DisableExit、DisableMemorandum 都是 0），不覆盖已有的值
-    policies.apply_defaults(pol)
-    config_store.write_config({policies.ROOT: pol}, config_path)
+    policies.apply_defaults(tree[policies.ROOT])
+    config_store.write_config(tree, config_path)
     print(t("policies_done"))
     return True
 

@@ -148,7 +148,7 @@
   "admin_login_failed": "Wrong password.",
   "admin_policy_header": "Policies:",
   "admin_hash_hidden": "(password record, hidden)",
-  "admin_edit_prompt": "Key to edit (e.g. admin/DisableExit), Enter to go back: ",
+  "admin_edit_prompt": "Key to edit (e.g. Policies/DisableExit), Enter to go back: ",
   "admin_key_unknown": "No such key.",
   "admin_switch_prompt": "New value: 0 = disabled, 1 = enabled, d = delete: ",
   "admin_password_prompt": "p = reset this password, d = delete this entry, Enter = cancel: ",

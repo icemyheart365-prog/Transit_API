@@ -361,7 +361,7 @@ def report_error(t, error):
 
 
 def exit_disabled(config_path=None):
-    """Policies/admin/DisableExit 为 1 时，菜单的 0 退出被禁用。配置读不出来时按未禁用处理。"""
+    """Policies/DisableExit 为 1 时，菜单的 0 和 Ctrl+D 退出被禁用。配置读不出来时按未禁用处理。"""
     try:
         data = config_store.read_config(config_path or CONFIG_PATH)
     except config_store.ConfigError:

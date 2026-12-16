@@ -3,9 +3,9 @@
 
 在 transit_shell.py 的菜单里输入 91781367 进入，主程序随之退出。
 
-- 若 ``Policies/admin/`` 下还没有密码记录：要求创建一条（项名 + 密码）。
+- 若顶层 ``admin`` 下还没有密码记录：要求创建一条（项名 + 密码）。
 - 否则要求输入密码：任意一条密码记录匹配即可进入，每次登录（成功或失败）都写日志。
-- 进入后可以：修改 Policies 下的所有键、查看登录日志、查看查询日志、新增密码。
+- 进入后可以：修改 Policies 下的开关、修改 admin 下的密码、查看登录日志、查看查询日志、新增密码。
 """
 
 import getpass
@@ -26,12 +26,13 @@ ALLOWED_SWITCH_VALUES = {"0": 0, "1": 1}
 
 
 def _load(config_path):
+    """返回 (原始数据, 树)；树 = {"Policies": {...}, "admin": {...}}。"""
     data = config_store.read_config(config_path)
-    return data, policies.policies_of(data)
+    return data, policies.tree_of(data)
 
 
-def _save(policies_dict, config_path):
-    config_store.write_config({policies.ROOT: policies_dict}, config_path)
+def _save(tree, config_path):
+    config_store.write_config(tree, config_path)
 
 
 def _ask_new_password(t):
@@ -49,17 +50,17 @@ def _ask_new_password(t):
 
 def create_password(t, config_path=CONFIG_PATH):
     """新建一条密码记录，返回项名。"""
-    data, pol = _load(config_path)
-    policies.apply_defaults(pol)
-    existing = policies.password_records(data).keys() | set(pol.get(policies.ADMIN, {}).keys())
+    _, tree = _load(config_path)
+    policies.apply_defaults(tree[policies.ROOT])
+    existing = set(tree[policies.ADMIN].keys())
     while True:
         name = input(t("admin_new_name")).strip()
         if policies.is_valid_entry_name(name, existing):
             break
         console.print(t("admin_name_invalid"))
     password = _ask_new_password(t)
-    pol[policies.ADMIN][name] = policies.hash_password(password)
-    _save(pol, config_path)
+    tree[policies.ADMIN][name] = policies.hash_password(password)
+    _save(tree, config_path)
     audit.log_login(name, "password_created")
     console.print(t("admin_created", name=name))
     return name
@@ -84,16 +85,13 @@ def login(t, config_path=CONFIG_PATH):
 
 
 def edit_policies(t, config_path=CONFIG_PATH):
-    """列出并修改 Policies 下的任意叶子键。"""
-    _, pol = _load(config_path)
-    rows = policies.leaves(pol)
+    """列出并修改 Policies 下的开关和 admin 下的所有键。"""
+    _, tree = _load(config_path)
+    rows = policies.leaves(tree)
     console.print(t("admin_policy_header"))
     for path, value in rows:
         label = "/".join(path)
-        if isinstance(value, str):
-            shown = t("admin_hash_hidden")
-        else:
-            shown = str(value)
+        shown = t("admin_hash_hidden") if isinstance(value, str) else str(value)
         console.print(f"  {label} = {shown}")
     key = input(t("admin_edit_prompt")).strip()
     if not key:
@@ -104,28 +102,25 @@ def edit_policies(t, config_path=CONFIG_PATH):
         console.print(t("admin_key_unknown"))
         return
 
-    current = values[path]
-    if isinstance(current, str):
+    if isinstance(values[path], str):
+        # admin 下的字符串值：密码记录（或占位空值）
         choice = input(t("admin_password_prompt")).strip().casefold()
         if choice == "p":
-            pol = _load(config_path)[1]
-            pol[path[0]][path[1]] = policies.hash_password(_ask_new_password(t))
+            policies.set_value(tree, path, policies.hash_password(_ask_new_password(t)))
         elif choice == "d":
-            pol = _load(config_path)[1]
-            policies.delete_value(pol, path)
+            policies.delete_value(tree, path)
         else:
             return
     else:
         choice = input(t("admin_switch_prompt")).strip().casefold()
-        pol = _load(config_path)[1]
         if choice == "d":
-            policies.delete_value(pol, path)
+            policies.delete_value(tree, path)
         elif choice in ALLOWED_SWITCH_VALUES:
-            policies.set_value(pol, path, ALLOWED_SWITCH_VALUES[choice])
+            policies.set_value(tree, path, ALLOWED_SWITCH_VALUES[choice])
         else:
             console.print(t("admin_value_invalid"))
             return
-    _save(pol, config_path)
+    _save(tree, config_path)
     console.print(t("admin_saved"))
 
 
