@@ -4,3 +4,6 @@ config.json
 # Temporary files
 **/__*__/
 tmp/
+
+# Local logs: query and admin login records
+logs/

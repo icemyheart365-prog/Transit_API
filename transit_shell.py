@@ -14,18 +14,29 @@
   英文界面下这类报错也会原样显示中文，这是已知的限制，这次没有一并解决。
 """
 
+import argparse
 import sys
+from pathlib import Path
 
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
+import audit
+import config_store
+import policies
+import terminal
 import transitcore as core
 import ui_common as ui
+from transitcore import CONFIG_PATH
 from render_common import badge, stops_table
 from translator import SUPPORTED_LANGS, Translator, lang_label
 
 console = Console(markup=False, highlight=False)
+
+# 在主菜单输入这串数字进入管理员界面（不显示在菜单里）
+ADMIN_CODE = "91781367"
+ADMIN_SCRIPT = Path(__file__).resolve().parent / "admin.py"
 
 
 # ---------- 输入小工具（协议和 ui_common 一样，只是知道怎么翻译提示语）----------
@@ -348,8 +359,30 @@ def report_error(t, error):
     ui.safe_pause(t("press_any_key"))
 
 
+def exit_disabled(config_path=None):
+    """Policies/DisableExit 为 1 时，菜单的 0 和 Ctrl+D 退出被禁用。配置读不出来时按未禁用处理。"""
+    try:
+        data = config_store.read_config(config_path or CONFIG_PATH)
+    except config_store.ConfigError:
+        return False
+    return policies.is_on(data, policies.DISABLE_EXIT_PATH)
+
+
+def handle_eof(t):
+    """Ctrl+D（EOF）：和菜单的 0 一样受 DisableExit 控制。"""
+    if exit_disabled():
+        console.print()
+        console.print(t("exit_disabled"))
+        if not sys.stdin.isatty():
+            # 非交互输入（管道、已关闭的 stdin）没有办法继续按键，否则会无限循环
+            sys.exit(0)
+        ui.safe_pause(t("press_any_key_spaced"))
+        return
+    confirm_exit(t)
+
+
 def confirm_exit(t):
-    ui.clear_screen()
+    terminal.clear_screen()
     try:
         confirmed = ui.confirm(t("exit_confirm"), invalid_message=t("exit_invalid"))
     except EOFError:
@@ -361,11 +394,32 @@ def confirm_exit(t):
         sys.exit(0)
 
 
-def main():
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description="Winnipeg Transit 交互式菜单")
+    p.add_argument(
+        "-F", "--force", action="store_true",
+        help="跳过安装向导（OOBE）未完成的检查，直接启动",
+    )
+    return p.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    terminal.init_terminal()  # 每个交互式脚本开头只判断一次操作系统
     lang = select_language()
     t = Translator(lang)
     try:
-        client = core.TransitClient(core.load_api_key())
+        config_store.check_oobe_gate(force=args.force)
+    except config_store.OobeGateError as e:
+        status = "missing" if e.status is None else e.status
+        console.print(t("gate_blocked", status=status), style="bold red")
+        return 1
+    except config_store.ConfigError:
+        console.print(t("oobe_config_broken"), style="bold red")
+        return 1
+
+    try:
+        client = core.TransitClient(core.load_api_key(), on_response=audit.log_api_call)
     except core.TransitError as e:
         console.print(str(e), style="bold red")
         return 1
@@ -373,13 +427,20 @@ def main():
     while True:
         try:
             try:
-                ui.clear_screen()
+                terminal.clear_screen()
                 print_menu(t)
                 choice = input(t("menu_prompt")).strip().casefold()
+                if choice == ADMIN_CODE:
+                    # 进入独立的管理员脚本，本脚本随之退出
+                    return terminal.run_child([sys.executable, str(ADMIN_SCRIPT)])
                 if choice == "l":
                     t = Translator(select_language(t.lang))
                     continue
                 if choice == "0":
+                    if exit_disabled():
+                        console.print(t("exit_disabled"))
+                        ui.safe_pause(t("press_any_key_spaced"))
+                        continue
                     confirm_exit(t)
                     continue
                 feature = FEATURES.get(choice)
@@ -390,7 +451,7 @@ def main():
                 feature(client, t)
                 ui.safe_pause(t("press_any_key"))
             except EOFError:
-                confirm_exit(t)
+                handle_eof(t)
             except KeyboardInterrupt:
                 console.print()
             except core.TransitError as e:

@@ -2,44 +2,14 @@
 
 和 PyDeepseek 的 ``ui/common.py`` 一个思路：这里的函数只认识已经翻译好的字符串，
 不认识语言包——``confirm`` 的问题文本必须是调用方已经拼好的完整句子。
-真正读键盘（按任意键继续）的写法来自 ``School_Printer_Calculator-i18n.py`` 草稿。
+清屏和读键的平台差异已经搬到 ``terminal.py``，这里不再判断操作系统。
 """
 
-import os
-import sys
+from terminal import read_key
 
 YES = ("y", "yes")
 # 空行不在这里面：它的含义由 confirm() 的 default 参数决定，不能写死成"否"。
 NO = ("n", "no")
-
-
-def clear_screen():
-    os.system("cls" if os.name == "nt" else "clear")
-
-
-def read_key():
-    """读取一个按键；按 Ctrl+C 会转换成 KeyboardInterrupt 抛出。"""
-    if os.name == "nt":
-        import msvcrt
-        ch = msvcrt.getwch()
-    else:
-        import termios
-        import tty
-        fd = sys.stdin.fileno()
-        try:
-            old_settings = termios.tcgetattr(fd)
-        except termios.error:
-            # 非终端环境（比如管道输入），退化为等待一行回车
-            input()
-            return "\n"
-        try:
-            tty.setraw(fd)
-            ch = sys.stdin.read(1)
-        finally:
-            termios.tcsetattr(fd, termios.TCSADRAIN, old_settings)
-    if ch == "\x03":
-        raise KeyboardInterrupt
-    return ch
 
 
 def press_any_key(prompt):

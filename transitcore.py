@@ -30,6 +30,15 @@ class TransitError(Exception):
     """可以直接展示给用户的错误，消息中不得包含 API key。"""
 
 
+def is_invalid_key_reply(status_code, text):
+    """判断是不是 API 对“无效 key”的回复。
+
+    实测：无效或缺失的 key 返回的是 HTTP 500 加正文 "Invalid API Key"，并不是 401/403。
+    所以不能只看状态码。
+    """
+    return status_code in (401, 403) or "invalid api key" in (text or "").lower()
+
+
 def load_api_key(path=CONFIG_PATH):
     try:
         key = json.loads(path.read_text(encoding="utf-8"))["api_key"]
@@ -44,12 +53,18 @@ def load_api_key(path=CONFIG_PATH):
 
 
 class TransitClient:
-    def __init__(self, api_key):
+    def __init__(self, api_key, on_response=None):
+        """on_response(path, params, status, body, secret)：每次拿到响应后调用（用于日志）。
+
+        params 不含 api-key；secret 是 key 本身，回调里需要自己替换掉。
+        """
         self._api_key = api_key
         self._session = requests.Session()
+        self._on_response = on_response
 
     def get(self, path, **params):
         params = {k: v for k, v in params.items() if v is not None}
+        query = dict(params)
         params["api-key"] = self._api_key
         # key 位于 URL 中，requests 的异常消息会带上完整 URL，因此一律用
         # from None 换成自己的消息；同时禁止重定向，避免 key 被带往别处
@@ -61,10 +76,12 @@ class TransitClient:
             raise TransitError("请求超时，请稍后重试") from None
         except requests.RequestException as e:
             raise TransitError(f"网络请求失败（{type(e).__name__}）") from None
+        if self._on_response is not None:
+            self._on_response(path, query, resp.status_code, resp.text, self._api_key)
 
         if resp.status_code == 404:
             raise TransitError("未找到：请检查站点号、线路号或地点")
-        if resp.status_code in (401, 403):
+        if is_invalid_key_reply(resp.status_code, resp.text):
             raise TransitError("API 拒绝访问：请检查 api_key 是否有效，或是否超出每分钟 100 次的限制")
         if resp.status_code != 200:
             detail = resp.text.replace(self._api_key, "***").strip()[:200]
