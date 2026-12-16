@@ -103,7 +103,7 @@ class ConfigStoreTest(unittest.TestCase):
             self.assertIs(type(data["OOBE_status"]), int)
             self.assertEqual(data["OOBE_status"], 0)
 
-    @unittest.skipIf(os.name == "nt", "POSIX 权限位")
+    @unittest.skipIf(os.name == "nt", "POSIX permission bits")
     def test_written_config_is_private(self):
         d, path = temp_config({"api_key": FAKE_KEY})
         with d:

@@ -33,7 +33,7 @@ class KeySafetyTest(unittest.TestCase):
         except transit.TransitError:
             self.assertNotIn(FAKE_KEY, traceback.format_exc())
         else:
-            self.fail("应当抛出 TransitError")
+            self.fail("should raise TransitError")
 
     def test_network_error_hides_key(self):
         client = transit.TransitClient(FAKE_KEY)
@@ -71,11 +71,11 @@ class CliArgParsingTest(unittest.TestCase):
     def test_cli_rendering_matches_before_the_refactor(self):
         """CLI 的输出文案不应该因为把逻辑搬进 transitcore 而变化。"""
         row = {"cancelled": False, "scheduled": datetime(2026, 1, 1, 8), "estimated": datetime(2026, 1, 1, 8, 10), "bus": {"key": 1}}
-        self.assertEqual(transit.status_text(row).plain, "晚 10 分")
-        self.assertEqual(transit.status_text({**row, "bus": {}}).plain, "按时刻表")
+        self.assertEqual(transit.status_text(row).plain, "10 min late")
+        self.assertEqual(transit.status_text({**row, "bus": {}}).plain, "Scheduled")
         now = datetime(2026, 12, 15, 16, 0)
-        self.assertEqual(transit.wait_text(datetime(2026, 12, 15, 17, 5), now), "1 时 5 分")
-        self.assertEqual(transit.wait_text(datetime(2026, 12, 15, 15, 59), now), "已过")
+        self.assertEqual(transit.wait_text(datetime(2026, 12, 15, 17, 5), now), "1 h 5 min")
+        self.assertEqual(transit.wait_text(datetime(2026, 12, 15, 15, 59), now), "Passed")
         times = {"start": "2026-12-16T07:51:00", "end": "2026-12-16T08:08:00"}
         self.assertIn("08:00", transit.time_warning(times, "2026-12-16", "08:00", None))
         self.assertIsNone(transit.time_warning(times, "2026-12-16", "07:51", None))

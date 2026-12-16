@@ -66,7 +66,7 @@ def init_terminal(os_name=None):
 
 def _ensure_initialized():
     if _clear is None or _read_key is None:
-        raise RuntimeError("terminal 尚未初始化：请先在脚本开头调用 init_terminal()")
+        raise RuntimeError("terminal not initialized: call init_terminal() at the start of the script")
 
 
 def clear_screen():

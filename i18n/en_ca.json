@@ -24,7 +24,6 @@
   "invalid_input": "Invalid input, please try again.",
   "input_empty": "This cannot be empty, please try again.",
   "dash": "-",
-
   "prompt_stop_number": "Enter the stop number: ",
   "prompt_route_filter": "Filter by a route? Press Enter to skip (e.g. F6): ",
   "prompt_start_time": "Start time? Press Enter for now (HH:MM or YYYY-MM-DDTHH:MM): ",
@@ -49,28 +48,23 @@
   "wait_hours": "{hours}h {minutes}m",
   "facility_bike_rack": "Bike rack",
   "facility_wifi": "WiFi",
-
   "prompt_stop_query": "Enter a stop number or name: ",
   "no_stops_found": "No stops found.",
   "col_stop_number": "Stop #",
   "col_stop_name": "Name",
   "col_distance": "Distance",
   "distance_metres": "{value} m",
-
   "prompt_place": "Enter a place (address, place name, or \"lat,lon\"): ",
   "prompt_distance": "Search radius in metres, press Enter for 300: ",
   "location_matched": "\"{query}\" -> {name}",
   "location_others": "  Other matches: {names}",
-
   "col_route_number": "Route",
   "col_route_name": "Name",
   "no_routes_found": "No routes found.",
   "prompt_filter_stop": "Only routes passing through a stop? Press Enter for all (enter a stop number): ",
-
   "prompt_route_number": "Enter a route number (e.g. BLUE, F6, 224): ",
   "variant_header": "Towards {name} ({key})",
   "ask_show_stops": "Show stops for each direction? [y/N] ",
-
   "prompt_origin": "Enter the origin (stop number, address, place name, or \"lat,lon\"): ",
   "prompt_destination": "Enter the destination, same format: ",
   "prompt_date": "Departure date? Press Enter for today (YYYY-MM-DD): ",
@@ -88,15 +82,12 @@
   "seg_walk": "  {start}-{end}  walk to {place}",
   "seg_destination": "destination",
   "place_with_key": "{name} ({key})",
-
   "prompt_alert_limit": "Maximum number to show, press Enter for 10: ",
   "no_alerts": "There are no service alerts right now.",
   "alert_header": "[{priority}] {title}",
   "alert_updated": "Updated {time}",
   "ask_show_full": "Show the full alert text? [y/N] ",
-
   "status_line": "{name}: {value}  {message}",
-
   "gate_blocked": "Setup is not finished (OOBE_status = {status}). Run `python3 oobe.py` first, or use -F / --force to skip this check.",
   "oobe_config_broken": "config.json cannot be parsed. Stopped so your data is not overwritten. Fix it by hand and try again.",
   "interrupted": "Interrupted. The next run will resume from the current step.",
@@ -132,7 +123,6 @@
   "key_stored_invalid": "The saved API key was rejected. Please enter a new one.",
   "key_saved": "API key saved to config.json.",
   "policies_done": "Policy defaults written to config.json (Policies).",
-
   "exit_disabled": "The script exit function has been disabled by your super administrator.",
   "press_any_key_spaced": "Press any key to continue. . .",
   "admin_title": "Administrator console",
@@ -161,5 +151,7 @@
   "admin_menu_login_log": "2. Login log",
   "admin_menu_query_log": "3. Query log",
   "admin_menu_add_password": "4. Add a password entry",
-  "admin_menu_exit": "0. Back"
+  "admin_menu_exit": "0. Back",
+  "language_name_en_ca": "English (Canada)",
+  "language_name_zh_cn": "Simplified Chinese"
 }

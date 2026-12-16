@@ -328,7 +328,7 @@ def select_language(current_lang=None):
     t = Translator(current_lang or SUPPORTED_LANGS[0])
     console.print(t("select_language_title"))
     for i, lang in enumerate(SUPPORTED_LANGS, 1):
-        console.print(t("language_option", index=i, name=lang_label(lang)))
+        console.print(t("language_option", index=i, name=lang_label(t, lang)))
     while True:
         try:
             raw = input(t("menu_prompt")).strip()
@@ -395,10 +395,10 @@ def confirm_exit(t):
 
 
 def parse_args(argv=None):
-    p = argparse.ArgumentParser(description="Winnipeg Transit 交互式菜单")
+    p = argparse.ArgumentParser(description="Winnipeg Transit interactive menu")
     p.add_argument(
         "-F", "--force", action="store_true",
-        help="跳过安装向导（OOBE）未完成的检查，直接启动",
+        help="skip the setup-wizard (OOBE) check and start directly",
     )
     return p.parse_args(argv)
 

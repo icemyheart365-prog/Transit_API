@@ -37,13 +37,13 @@ def read_config(path=CONFIG_PATH):
     except FileNotFoundError:
         return {}
     except OSError:
-        raise ConfigError(f"无法读取 {path.name}") from None
+        raise ConfigError(f"Could not read {path.name}") from None
     try:
         data = json.loads(text)
     except ValueError:
-        raise ConfigError(f"{path.name} 不是合法的 JSON") from None
+        raise ConfigError(f"{path.name} is not valid JSON") from None
     if not isinstance(data, dict):
-        raise ConfigError(f"{path.name} 顶层必须是 JSON 对象")
+        raise ConfigError(f"The top level of {path.name} must be a JSON object")
     return data
 
 

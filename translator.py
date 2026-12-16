@@ -24,7 +24,6 @@ I18N_DIR = Path(__file__).resolve().parent / "i18n"
 # 英语排第一：见上面的约定 1。
 SUPPORTED_LANGS = ("en_ca", "zh_cn")
 DEFAULT_LANG = "en_ca"
-_LANG_LABELS = {"zh_cn": "简体中文", "en_ca": "English (Canada)"}
 
 _cache = {}
 
@@ -37,24 +36,25 @@ def available_langs():
     return SUPPORTED_LANGS
 
 
-def lang_label(lang):
-    return _LANG_LABELS.get(lang, lang)
+def lang_label(t, lang):
+    """语言名称从翻译表取（each language file names both languages in its own language）。"""
+    return t(f"language_name_{lang}")  # 两份翻译表的键一致（见 check_parity）
 
 
 def load_catalog(lang):
     if lang in _cache:
         return _cache[lang]
     if lang not in SUPPORTED_LANGS:
-        raise TranslationError(f"不支持的语言：{lang!r}")
+        raise TranslationError(f"Unsupported language: {lang!r}")
     path = I18N_DIR / f"{lang}.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
-        raise TranslationError(f"缺少翻译文件：{path.name}") from exc
+        raise TranslationError(f"Missing translation file: {path.name}") from exc
     except (OSError, ValueError) as exc:
-        raise TranslationError(f"无法读取 {path.name}：{exc}") from exc
+        raise TranslationError(f"Could not read {path.name}: {exc}") from exc
     if not isinstance(data, dict):
-        raise TranslationError(f"{path.name} 必须是一个 JSON 对象")
+        raise TranslationError(f"{path.name} must be a JSON object")
     _cache[lang] = data
     return data
 
@@ -70,8 +70,8 @@ def check_parity():
         extra = sorted(set(catalog) - reference)
         if missing or extra:
             raise TranslationError(
-                f"{lang}.json 与 {DEFAULT_LANG}.json 不一致："
-                f"缺少={missing or '无'} 多余={extra or '无'}"
+                f"{lang}.json and {DEFAULT_LANG}.json do not match: "
+                f"missing={missing or 'none'} extra={extra or 'none'}"
             )
 
 
@@ -90,8 +90,8 @@ def check_language_picker_is_bilingual():
         text = load_catalog(lang)["select_language_title"]
         if english not in text:
             raise TranslationError(
-                f"{lang}.json 的 select_language_title 必须包含英文原文 {english!r}，"
-                f"当前是 {text!r}"
+                f"select_language_title in {lang}.json must contain the English text {english!r}; "
+                f"it is {text!r}"
             )
 
 

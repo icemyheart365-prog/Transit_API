@@ -24,7 +24,6 @@
   "invalid_input": "输入无效，请重试。",
   "input_empty": "不能为空，请重新输入。",
   "dash": "-",
-
   "prompt_stop_number": "请输入站点号：",
   "prompt_route_filter": "只看某条线路？直接回车表示不限（如 F6）：",
   "prompt_start_time": "开始时间？直接回车表示现在（HH:MM 或 YYYY-MM-DDTHH:MM）：",
@@ -49,28 +48,23 @@
   "wait_hours": "{hours} 时 {minutes} 分",
   "facility_bike_rack": "自行车架",
   "facility_wifi": "WiFi",
-
   "prompt_stop_query": "请输入站点号或名称：",
   "no_stops_found": "没有找到站点。",
   "col_stop_number": "站点号",
   "col_stop_name": "名称",
   "col_distance": "距离",
   "distance_metres": "{value} 米",
-
   "prompt_place": "请输入地点（地址、地名，或“纬度,经度”）：",
   "prompt_distance": "搜索半径（米），直接回车表示 300：",
   "location_matched": "“{query}” → {name}",
   "location_others": "  其他匹配：{names}",
-
   "col_route_number": "线路",
   "col_route_name": "名称",
   "no_routes_found": "没有找到线路。",
   "prompt_filter_stop": "只看经过某站的线路？直接回车表示全部（输入站点号）：",
-
   "prompt_route_number": "请输入线路号（如 BLUE、F6、224）：",
   "variant_header": "开往 {name}（{key}）",
   "ask_show_stops": "是否显示各方向的站点？ [y/N] ",
-
   "prompt_origin": "请输入起点（站点号、地址、地名或“纬度,经度”）：",
   "prompt_destination": "请输入终点，格式同上：",
   "prompt_date": "出发日期？直接回车表示今天（YYYY-MM-DD）：",
@@ -88,15 +82,12 @@
   "seg_walk": "  {start}–{end}  步行至 {place}",
   "seg_destination": "目的地",
   "place_with_key": "{name}（{key}）",
-
   "prompt_alert_limit": "最多显示几条？直接回车表示 10：",
   "no_alerts": "当前没有服务公告。",
   "alert_header": "[{priority}] {title}",
   "alert_updated": "更新于 {time}",
   "ask_show_full": "是否显示公告全文？ [y/N] ",
-
   "status_line": "{name}: {value}  {message}",
-
   "gate_blocked": "安装向导尚未完成（OOBE_status = {status}）。请先运行 `python3 oobe.py`，或加 -F / --force 跳过此检查。",
   "oobe_config_broken": "config.json 无法解析，为避免覆盖你的数据已停止。请手动修复后重试。",
   "interrupted": "已中断。下次运行会从当前步骤继续。",
@@ -132,7 +123,6 @@
   "key_stored_invalid": "已保存的 API key 被拒绝，请输入新的 key。",
   "key_saved": "API key 已保存到 config.json。",
   "policies_done": "策略默认值已写入 config.json（Policies）。",
-
   "exit_disabled": "超级管理员已禁用退出脚本的功能。",
   "press_any_key_spaced": "按任意键继续. . .",
   "admin_title": "管理员界面",
@@ -161,5 +151,7 @@
   "admin_menu_login_log": "2. 登录日志",
   "admin_menu_query_log": "3. 查询日志",
   "admin_menu_add_password": "4. 新增密码记录",
-  "admin_menu_exit": "0. 返回"
+  "admin_menu_exit": "0. 返回",
+  "language_name_en_ca": "English（加拿大）",
+  "language_name_zh_cn": "简体中文"
 }

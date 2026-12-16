@@ -124,27 +124,27 @@ def parse_time_input(value):
             return datetime.strptime(value, fmt).strftime(out)
         except ValueError:
             pass
-    raise ValueError(f"无效时间 {value!r}，应为 HH:MM 或 YYYY-MM-DDTHH:MM")
+    raise ValueError(f"Invalid time {value!r}; expected HH:MM or YYYY-MM-DDTHH:MM")
 
 
 def parse_clock_input(value):
     try:
         return datetime.strptime(value, "%H:%M").strftime("%H:%M")
     except ValueError:
-        raise ValueError(f"无效时间 {value!r}，应为 HH:MM") from None
+        raise ValueError(f"Invalid time {value!r}; expected HH:MM") from None
 
 
 def parse_date_input(value):
     try:
         return datetime.strptime(value, "%Y-%m-%d").strftime("%Y-%m-%d")
     except ValueError:
-        raise ValueError(f"无效日期 {value!r}，应为 YYYY-MM-DD") from None
+        raise ValueError(f"Invalid date {value!r}; expected YYYY-MM-DD") from None
 
 
 def parse_positive_int(value):
     text = str(value)
     if not text.isdecimal() or int(text) == 0:
-        raise ValueError(f"{value!r} 不是正整数")
+        raise ValueError(f"{value!r} is not a positive integer")
     return int(text)
 
 

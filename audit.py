@@ -38,8 +38,8 @@ def _safe_append(path, record):
     try:
         _append(path, record)
     except OSError as exc:
-        # 日志写失败不应该打断查询，但要让用户知道
-        print(f"警告：无法写入日志 {path.name}（{type(exc).__name__}）", file=sys.stderr)
+        # A failed log write should not interrupt the query, but the user should know
+        print(f"Warning: could not write log {path.name} ({type(exc).__name__})", file=sys.stderr)
 
 
 def query_logging_enabled(config_path=None):
