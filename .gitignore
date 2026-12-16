@@ -7,3 +7,37 @@ tmp/
 
 # Local logs: query and admin login records
 logs/
+
+# 不受欢迎的二进制文件
+*.zip
+*.tar
+*.gz
+*.exe
+*.7z
+*.rar
+
+# 编译产物
+*.pyc
+*.pyo
+*.pyd
+*.so
+*.dll
+*.dylib
+*.o
+*.obj
+*.class
+*.jar
+
+# 安装包与镜像
+*.msi
+*.dmg
+*.deb
+*.rpm
+*.apk
+*.iso
+*.img
+*.whl
+
+# 系统垃圾文件
+.DS_Store
+Thumbs.db
