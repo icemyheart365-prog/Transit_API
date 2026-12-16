@@ -1,4 +1,5 @@
 import argparse
+import json
 import tempfile
 import traceback
 import unittest
@@ -11,12 +12,12 @@ import requests
 import transit
 import transit_shell
 import transitcore as core
+import translator
 import ui_common as ui
 from translator import (
     DEFAULT_LANG,
     SUPPORTED_LANGS,
     Translator,
-    check_language_picker_is_bilingual,
     check_parity,
 )
 
@@ -161,10 +162,38 @@ class TranslatorTest(unittest.TestCase):
         self.assertEqual(DEFAULT_LANG, "en_ca")
         self.assertEqual(SUPPORTED_LANGS[0], "en_ca")
 
-    def test_non_english_catalogs_keep_the_language_picker_bilingual(self):
-        """非英语语言包的 select_language_title 必须带英文原文，
-        不然看不懂默认语言的人连怎么切换语言都不知道。"""
-        check_language_picker_is_bilingual()
+    def test_every_catalog_declares_a_language_name(self):
+        for lang in SUPPORTED_LANGS:
+            self.assertTrue(translator.language_name(lang).strip(), lang)
+
+    def test_picker_lists_only_enabled_languages_in_registry_order(self):
+        import io
+        import contextlib
+        import tempfile
+        import config_store
+        reg = {"zh_cn": 1, "en_ca": False}  # zh 启用、英文禁用
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "config.json"
+            path.write_text(json.dumps({"i18n": reg}), encoding="utf-8")
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), mock.patch("builtins.input", return_value="1"):
+                chosen = transit_shell.select_language(config_path=path)
+        self.assertEqual(chosen, "zh_cn")
+        self.assertIn("Please select a language:", out.getvalue())
+        self.assertIn("1. " + translator.language_name("zh_cn"), out.getvalue())
+        self.assertNotIn("English", out.getvalue())
+
+    def test_registration_adds_missing_languages_as_enabled_and_keeps_values(self):
+        import tempfile
+        import config_store
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "config.json"
+            path.write_text(json.dumps({"api_key": FAKE_KEY, "i18n": {"zh_cn": False}}), encoding="utf-8")
+            registry = config_store.register_languages(SUPPORTED_LANGS, path)
+            data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(registry["zh_cn"], False)   # 已有的值不改
+        self.assertEqual(registry["en_ca"], 1)        # 缺失的以启用登记
+        self.assertEqual(data["api_key"], FAKE_KEY)   # 其他键保留
 
     def test_fallback_and_formatting(self):
         t = Translator("en_ca")

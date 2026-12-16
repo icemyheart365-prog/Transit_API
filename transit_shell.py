@@ -30,7 +30,8 @@ import transitcore as core
 import ui_common as ui
 from transitcore import CONFIG_PATH
 from render_common import badge, stops_table
-from translator import SUPPORTED_LANGS, Translator, lang_label
+import translator
+from translator import DEFAULT_LANG, SUPPORTED_LANGS, Translator
 
 console = Console(markup=False, highlight=False)
 
@@ -324,20 +325,25 @@ FEATURES = {
 # ---------- 语言 / 菜单 / 兜底 ----------
 
 
-def select_language(current_lang=None):
-    t = Translator(current_lang or SUPPORTED_LANGS[0])
-    console.print(t("select_language_title"))
-    for i, lang in enumerate(SUPPORTED_LANGS, 1):
-        console.print(t("language_option", index=i, name=lang_label(t, lang)))
+def select_language(current_lang=None, config_path=CONFIG_PATH):
+    """语言选择页：标题和提示符硬编码英文；语言列表来自 config.json 的 i18n 登记表。
+
+    进入时先把 i18n/ 里还没登记的语言以启用（1）登记进 config.json，已有的值不动。
+    """
+    registry = config_store.register_languages(SUPPORTED_LANGS, config_path)
+    langs = translator.enabled_languages(registry)
+    console.print("Please select a language:")
+    for i, lang in enumerate(langs, 1):
+        console.print(f"{i}. {translator.language_name(lang)}")
     while True:
         try:
-            raw = input(t("menu_prompt")).strip()
+            raw = input("> ").strip()
         except (EOFError, KeyboardInterrupt):
             print()
-            return t.lang
-        if raw.isdecimal() and 1 <= int(raw) <= len(SUPPORTED_LANGS):
-            return SUPPORTED_LANGS[int(raw) - 1]
-        console.print(t("invalid_choice"))
+            return current_lang or DEFAULT_LANG
+        if raw.isdecimal() and 1 <= int(raw) <= len(langs):
+            return langs[int(raw) - 1]
+        console.print("Invalid choice, please try again.")
 
 
 def print_menu(t):
@@ -354,8 +360,8 @@ def print_menu(t):
 def report_error(t, error):
     """脚本出问题时不弹 traceback，而是提示联系管理员，并说明具体是哪种错误。"""
     console.print()
-    console.print(t("error_notice"))
-    console.print(t("error_detail", error=f"{type(error).__name__}: {error}"))
+    console.print("The script may have run into a problem. Please contact your system administrator.")
+    console.print(f"Error: {type(error).__name__}: {error}")
     ui.safe_pause(t("press_any_key"))
 
 
@@ -384,13 +390,13 @@ def handle_eof(t):
 def confirm_exit(t):
     terminal.clear_screen()
     try:
-        confirmed = ui.confirm(t("exit_confirm"), invalid_message=t("exit_invalid"))
+        confirmed = ui.confirm("Are you sure you want to exit? [y/N] ", invalid_message=t("exit_invalid"))
     except EOFError:
         # 已经在问"确定要退出吗"的时候再触发一次 EOF：当作确认退出。
-        console.print(t("bye"))
+        console.print("Thank you for using this tool. Goodbye.")
         sys.exit(0)
     if confirmed:
-        console.print(t("bye"))
+        console.print("Thank you for using this tool. Goodbye.")
         sys.exit(0)
 
 

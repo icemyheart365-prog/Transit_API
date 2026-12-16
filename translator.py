@@ -5,16 +5,13 @@
 str.format 占位符（如 "{minutes} 分钟"）。缺键不报错，而是回退到默认语言，
 因为翻译表只影响界面文字，不应该让一次漏翻变成程序崩溃。
 
-两条约定，加新语言时也要守住（``check_parity`` / ``check_language_picker_is_bilingual``
-在测试里会检查，但人读源码时也应该一眼看懂）：
-
-1. 任何需要硬编码的默认/首选语言，都用英语——``SUPPORTED_LANGS`` 的第一项、
-   ``DEFAULT_LANG``都是 "en_ca"。程序第一次启动、还不知道用户想要什么语言
-   的时候，就是靠这个硬编码顺序决定先用哪种语言问“请选择语言”。
-2. 非英语的语言包里，``select_language_title`` 这一条必须包含英文原文
-   （照抄 en_ca.json 里的那句就行）。这一条文字本身就是在"语言选定之前"
-   显示的——用户此时可能根本看不懂界面默认选中的那种语言，所以这一句必须
-   让看不懂的人也能对上号，知道自己要在选菜单里找"English"。
+约定：
+- 语言选择页是硬编码英文（它在语言选定之前显示，用户可能看不懂其他语言）。
+- 每个语言包头部的 ``i18n`` 键是该语言的显示名（格式 ``目标语言 (英语)``），选择列表的 ``{name}`` 取它的值。
+- 启用哪些语言由 ``config.json`` 的 ``"i18n": {"en_ca": 1, "zh_cn": False}`` 决定：
+  ``1`` 启用，``False`` 禁用。选择页只列出启用的语言，按登记的先后顺序排列。
+- 没有任何语言启用时，退回默认语言。
+- 硬编码的默认/首选语言都用英语：``DEFAULT_LANG`` 是 "en_ca"。
 """
 
 import json
@@ -36,9 +33,19 @@ def available_langs():
     return SUPPORTED_LANGS
 
 
-def lang_label(t, lang):
-    """语言名称从翻译表取（each language file names both languages in its own language）。"""
-    return t(f"language_name_{lang}")  # 两份翻译表的键一致（见 check_parity）
+def language_name(lang):
+    """语言包头部的 "i18n" 键：选择列表里 {name} 的显示名，例如 "简体中文 (Chinese Simplified)"。"""
+    return load_catalog(lang)["i18n"]
+
+
+def _is_enabled(flag):
+    return flag is True or (type(flag) is int and flag == 1)
+
+
+def enabled_languages(registry):
+    """按登记表的先后顺序返回启用的语言；没有启用的就退回默认语言。"""
+    langs = [lang for lang, flag in registry.items() if lang in SUPPORTED_LANGS and _is_enabled(flag)]
+    return langs or [DEFAULT_LANG]
 
 
 def load_catalog(lang):
@@ -72,26 +79,6 @@ def check_parity():
             raise TranslationError(
                 f"{lang}.json and {DEFAULT_LANG}.json do not match: "
                 f"missing={missing or 'none'} extra={extra or 'none'}"
-            )
-
-
-def check_language_picker_is_bilingual():
-    """非英语语言包的 select_language_title 必须包含英文原文（见模块顶部的约定 2）。
-
-    这一条是在用户选定语言*之前*显示的，默认又是英语——所以非英语的版本必须
-    让完全看不懂英语界面的人，也能从这一行里认出"这是在问我语言"，并对应到
-    菜单里的英文选项上。不这样做，第一次启动时选错语言的人可能连怎么切都
-    看不懂。
-    """
-    english = load_catalog("en_ca")["select_language_title"]
-    for lang in SUPPORTED_LANGS:
-        if lang == "en_ca":
-            continue
-        text = load_catalog(lang)["select_language_title"]
-        if english not in text:
-            raise TranslationError(
-                f"select_language_title in {lang}.json must contain the English text {english!r}; "
-                f"it is {text!r}"
             )
 
 

@@ -99,3 +99,30 @@ def write_config(updates, path=CONFIG_PATH):
         except OSError:
             pass
         raise
+
+
+# ---------- 语言登记表：config.json 里的 "i18n": {"en_ca": 1, "zh_cn": 1} ----------
+
+I18N_KEY = "i18n"
+
+
+def register_languages(languages, path=CONFIG_PATH):
+    """把还没登记的语言以启用（1）加进 config.json 的 i18n，已有的值一律不改。
+
+    返回完整登记表（按登记的先后顺序）。config.json 读不出来时不写入，只返回默认登记。
+    """
+    try:
+        data = read_config(path)
+    except ConfigError:
+        return {lang: 1 for lang in languages}
+    registry = data.get(I18N_KEY)
+    registry = dict(registry) if isinstance(registry, dict) else {}
+    added = False
+    for lang in languages:
+        if lang not in registry:
+            registry[lang] = 1
+            added = True
+    if added:
+        write_config({I18N_KEY: registry}, path)
+    return registry
+
